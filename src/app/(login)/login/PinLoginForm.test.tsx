@@ -15,6 +15,8 @@ vi.mock("@/store/hooks", () => ({ useAppDispatch: () => dispatch }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 vi.mock("@/store/api/authApi", () => ({
   useLoginPinMutation: () => [loginPin, loginPinState],
+  useVerifyTemporaryPinMutation: () => [vi.fn(), { isLoading: false, reset: vi.fn() }],
+  useActivatePinMutation: () => [vi.fn(), { isLoading: false, reset: vi.fn() }],
   isLoginMethodDisabled: (error: unknown) =>
     (error as { data?: { code?: string } })?.data?.code === "LOGIN_METHOD_DISABLED",
 }));
@@ -127,5 +129,15 @@ describe("PinLoginForm", () => {
 
     await waitFor(() => expect(onLoginMethodDisabled).toHaveBeenCalledTimes(1));
     expect(screen.queryByText("Login method is disabled")).toBeNull();
+  });
+
+  it("opens temporary-PIN activation from the PIN login screen", async () => {
+    render(<PinLoginForm onLoginMethodDisabled={vi.fn()} />);
+    const actor = userEvent.setup();
+
+    await actor.click(
+      screen.getByRole("button", { name: /activate with temporary pin/i }),
+    );
+    expect(screen.getByRole("heading", { name: /verify temporary pin/i })).toBeTruthy();
   });
 });

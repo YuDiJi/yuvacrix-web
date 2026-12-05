@@ -12,6 +12,7 @@ import {
 import { setCredentials } from "@/store/auth/authSlice";
 import { useAppDispatch } from "@/store/hooks";
 import { PinInput } from "./PinInput";
+import { PinActivationFlow } from "./PinActivationFlow";
 
 interface PinLoginFormProps {
   onLoginMethodDisabled: () => void | Promise<void>;
@@ -26,6 +27,7 @@ export function PinLoginForm(_props: PinLoginFormProps) {
   const [pin, setPin] = useState("");
   const [mobileInteracted, setMobileInteracted] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [showActivation, setShowActivation] = useState(false);
 
   const mobileValid = /^[6-9][0-9]{9}$/.test(mobile);
   const pinDigits = pin.replace(/[^0-9]/g, "");
@@ -50,6 +52,15 @@ export function PinLoginForm(_props: PinLoginFormProps) {
       }
       setErrorMessage("Unable to authenticate");
     }
+  }
+
+  if (showActivation) {
+    return (
+      <PinActivationFlow
+        onCancel={() => setShowActivation(false)}
+        onLoginMethodDisabled={onLoginMethodDisabled}
+      />
+    );
   }
 
   return (
@@ -162,6 +173,18 @@ export function PinLoginForm(_props: PinLoginFormProps) {
               <ArrowRight size={18} />
             </>
           )}
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setPin("");
+            setErrorMessage(null);
+            loginPinState.reset();
+            setShowActivation(true);
+          }}
+          className="mt-4 h-11 w-full rounded-xl border border-(--color-bg-border) font-semibold text-(--color-text-secondary)"
+        >
+          Activate with temporary PIN
         </button>
       </div>
     </form>

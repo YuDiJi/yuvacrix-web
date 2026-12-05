@@ -1,8 +1,11 @@
 import type {
   ApiErrorBody,
+  ActivatePinRequest,
   AuthenticatedUserResponse,
   LoginPinRequest,
   LoginPolicyResponse,
+  VerifyTemporaryPinRequest,
+  VerifyTemporaryPinResponse,
 } from "@/types/auth";
 import { MeResponse } from "@/types/user";
 import { baseApi } from "./baseApi";
@@ -69,6 +72,27 @@ export const authApi = baseApi.injectEndpoints({
       invalidatesTags: ["Auth"],
     }),
 
+    verifyTemporaryPin: builder.mutation<
+      VerifyTemporaryPinResponse,
+      VerifyTemporaryPinRequest
+    >({
+      query: ({ mobile, temporaryPin }) => ({
+        url: "/auth/verify-temporary-pin",
+        method: "POST",
+        body: { mobile, temporaryPin },
+      }),
+    }),
+
+    activatePin: builder.mutation<AuthenticatedUserResponse, ActivatePinRequest>({
+      query: ({ grant, privatePin }) => ({
+        url: "/auth/activate-pin",
+        method: "POST",
+        headers: { Authorization: `Activation ${grant}` },
+        body: { privatePin },
+      }),
+      invalidatesTags: ["Auth"],
+    }),
+
     getMe: builder.query<MeResponse, void>({
       query: () => ({
         url: "/users/me",
@@ -102,6 +126,8 @@ export const {
   useSendOtpMutation,
   useVerifyOtpMutation,
   useLoginPinMutation,
+  useVerifyTemporaryPinMutation,
+  useActivatePinMutation,
   useUpdateProfileMutation,
   useLazyGetMeQuery,
   useGetMeQuery,

@@ -34,6 +34,7 @@ function jsonResponse(body: unknown, status = 200) {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  window.history.replaceState({}, "", "/");
 });
 
 describe("YC-0001 auth API contracts", () => {
@@ -103,6 +104,126 @@ describe("YC-0001 auth API contracts", () => {
       authApi.endpoints.loginPin.initiate({
         mobile: "9876543210",
         pin: "004271",
+      }),
+    );
+
+    expect(result.error).toMatchObject({ status: 401 });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("verifies a temporary PIN through the canonical no-session endpoint", async () => {
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
+      jsonResponse({
+        success: true,
+        activationGrant: "synthetic-grant",
+        expiresInSeconds: 300,
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const { authApi, store } = await loadApi();
+
+    const endpoint = authApi.endpoints.verifyTemporaryPin;
+    expect(endpoint).toBeDefined();
+    const response = await store
+      .dispatch(
+        endpoint.initiate({ mobile: "9876543210", temporaryPin: "004271" }),
+      )
+      .unwrap();
+
+    expect(response).toEqual({
+      success: true,
+      activationGrant: "synthetic-grant",
+      expiresInSeconds: 300,
+    });
+    const request = fetchMock.mock.calls[0][0] as Request;
+    expect(request.url).toBe(
+      "https://api.example.test/api/v1/auth/verify-temporary-pin",
+    );
+    expect(request.method).toBe("POST");
+    expect(request.credentials).toBe("include");
+    expect(await request.clone().json()).toEqual({
+      mobile: "9876543210",
+      temporaryPin: "004271",
+    });
+  });
+
+  it("sends the activation grant only in the Authorization header", async () => {
+    const fetchMock = vi.fn(
+      async (_input: RequestInfo | URL, _init?: RequestInit) =>
+        jsonResponse({ success: true, user }, 201),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const { authApi, store } = await loadApi();
+
+    const endpoint = authApi.endpoints.activatePin;
+    expect(endpoint).toBeDefined();
+    const response = await store
+      .dispatch(
+        endpoint.initiate({
+          grant: "a".repeat(43),
+          privatePin: "804271",
+        }),
+      )
+      .unwrap();
+
+    expect(response).toEqual({ success: true, user });
+    const request = fetchMock.mock.calls[0][0] as Request;
+    expect(request.url).toBe(
+      "https://api.example.test/api/v1/auth/activate-pin",
+    );
+    expect(request.method).toBe("POST");
+    expect(request.credentials).toBe("include");
+    expect(request.headers.get("Authorization")).toBe(
+      `Activation ${"a".repeat(43)}`,
+    );
+    expect(await request.clone().json()).toEqual({ privatePin: "804271" });
+  });
+
+  it("does not refresh an unauthenticated session after temporary PIN rejection", async () => {
+    window.history.replaceState({}, "", "/login");
+    const fetchMock = vi.fn(async () =>
+      jsonResponse(
+        {
+          success: false,
+          code: "INVALID_CREDENTIALS",
+          message: "Unable to authenticate",
+        },
+        401,
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const { authApi, store } = await loadApi();
+
+    const result = await store.dispatch(
+      authApi.endpoints.verifyTemporaryPin.initiate({
+        mobile: "9876543210",
+        temporaryPin: "004271",
+      }),
+    );
+
+    expect(result.error).toMatchObject({ status: 401 });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not refresh an unauthenticated session after activation grant rejection", async () => {
+    window.history.replaceState({}, "", "/login");
+    const fetchMock = vi.fn(async () =>
+      jsonResponse(
+        {
+          success: false,
+          code: "INVALID_CREDENTIALS",
+          message: "Unable to authenticate",
+        },
+        401,
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const { authApi, store } = await loadApi();
+
+    const result = await store.dispatch(
+      authApi.endpoints.activatePin.initiate({
+        grant: "a".repeat(43),
+        privatePin: "804271",
       }),
     );
 

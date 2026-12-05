@@ -13,10 +13,15 @@ const baseQuery = fetchBaseQuery({
 type BaseQueryResult = Awaited<ReturnType<typeof baseQuery>>;
 let refreshInFlight: Promise<BaseQueryResult> | null = null;
 let authenticationFailureHandled = false;
-const publicCredentialPaths = new Set(["/auth/login-pin"]);
+const publicCredentialPaths = new Set([
+  "/auth/login-pin",
+  "/auth/verify-temporary-pin",
+  "/auth/activate-pin",
+]);
 const authenticationSuccessPaths = new Set([
   "/auth/verify-otp",
   "/auth/login-pin",
+  "/auth/activate-pin",
 ]);
 
 function requestPath(args: string | FetchArgs): string {

@@ -70,7 +70,9 @@ No unrelated dependency upgrade or frontend refactor is authorized.
 
 ## Explicit exclusions
 
-- temporary-PIN verification or activation UI;
+- temporary-PIN verification or activation UI for the consumer-login increment
+  recorded below (those screens are authorized only by the separate activation
+  increment below);
 - admin PIN assignment, reset, permission, authentication, or CSRF UI;
 - backend files, behavior, configuration, data, or tests;
 - production data, services, credentials, configuration, or access;
@@ -161,3 +163,97 @@ new worktree, or scope expansion.
 - Review status: implementation authored; mandatory human VS Code diff review
   and all formal SDD, independent-review, release, and production gates remain
   Pending. No commit is authorized.
+
+## Temporary-PIN verification and private-PIN activation increment — 2026-12-05
+
+The YuvaCrix Repository Owner explicitly authorizes one bounded local,
+non-production frontend implementation increment at baseline
+`156294c98232c0c6bd7af3c204eaf122680c3ec0`, branch
+`codex/yc-0001-frontend`, in
+`/Users/jigarpariyar/Desktop/YUVACRIX/yuvacrix-web`. The canonical backend
+contract is the committed YC-0001 specification and implementation in
+`/Users/jigarpariyar/Projects/yuvacrix-api`, branch
+`codex/yc-0001-integration`, commit
+`6b4d07292afaa4176828eb1c4e50ae141bdde9d4`.
+
+This increment extends the prior consumer-login prototype only for these
+canonical endpoints and behaviors:
+
+- `POST /api/v1/auth/verify-temporary-pin` with normalized ten-digit mobile
+  and six-ASCII-digit `temporaryPin`. On HTTP 200, accept
+  `{ success: true, activationGrant, expiresInSeconds: 300 }`; the response is
+  no-store/no-cache and contains no normal authentication cookies.
+- Hold the activation grant in component-local memory only. Do not place it in
+  Redux state, RTK Query retained mutation data, browser storage, URLs, logs,
+  analytics, or test artifacts. Reset RTK mutation results after extracting
+  needed response data. Clear the grant on reload, unmount/navigation away,
+  success, or any activation failure.
+- `POST /api/v1/auth/activate-pin` with
+  `Authorization: Activation <base64url-grant>` and
+  `{ privatePin: string }`. Mirror canonical `PIN_POLICY_V1` checks in the UI
+  using the known mobile; the backend remains authoritative. Handle `201`
+  `{ success: true, user }` and cookie-backed authentication only after server
+  commit. Set credentials through the existing auth slice and route to `/mode`
+  or `/on-boarding` using the existing profile-completion rule.
+- Keep OTP UI and behavior unchanged. Offer activation only while the
+  authoritative policy is PIN. On policy-disabled `403`, refetch policy and
+  render only the newly authoritative mode. Never add OTP fallback while the
+  current policy is PIN.
+- Render generic `401` errors, a generic throttle state for `429`, dependency
+  unavailable state for `503`, and restart guidance for an expired, replayed,
+  or failed activation grant. Do not infer a retry delay or account state from
+  unspecified headers or response fields.
+
+Permitted changes are limited to the nearest relevant files under
+`src/app/(login)/login/`, `src/store/api/authApi.ts`, the narrowly required
+public-credential handling and tests around `src/store/api/baseApi.ts`,
+`src/types/auth.ts`, focused component/API/interceptor tests, and this existing
+authorization record. No new dependency is authorized or expected. The first
+UI slice should keep verification and activation as steps in one mounted
+component so the grant never has to cross a route or persistent store.
+
+Tests use synthetic component fixtures and mocked RTK Query/network boundaries
+only; they do not call either repository's backend, SMS providers, production
+services, or real users. Verify masked input, canonical mobile/PIN validation,
+PIN_POLICY_V1 accepted/rejected cases, request URL/method/body/headers,
+cookie inclusion, generic error and throttling mapping, activation-grant
+retention/cleanup, policy refetch, `setCredentials`, and both completion routes.
+Preserve the existing OTP and PIN-login test suites. Local `npm test`,
+TypeScript, lint, production build, and `git diff --check` are authorized.
+
+The owner decision authorizing this exact increment was supplied on
+2026-12-05. It does not approve the canonical specification or satisfy any
+formal SDD, independent-review, verification, release, or production gate.
+Independent Security, API, and Frontend approvals, every `OPEN-###` item, and
+all formal gates remain Pending. The authorization expires when implementation
+stops for human VS Code diff review or is revoked by the owner. It authorizes
+no commit, push, merge, rebase, deployment, CI/CD change, production access,
+real credential use, new worktree, or scope expansion. No backend files or
+behavior may be changed.
+
+### Increment evidence at review checkpoint
+
+- RED: endpoint tests first failed because the temporary-PIN verification and
+  activation RTK Query endpoints were absent (2 failures); public-credential
+  interceptor tests then showed both 401 responses incorrectly initiated
+  refresh (2 failures). The policy test rejected a known-valid PIN before the
+  canonical policy helper existed; the PIN-login component test showed the
+  activation entry point was absent; activation-flow tests initially failed
+  while the component was a null stub.
+- GREEN: final `npm test` passed 8 files and 44 tests. This includes the
+  existing OTP/PIN login regression tests, endpoint request contracts,
+  masked input and validation, grant reset/cleanup, generic errors/throttle,
+  policy enforcement, session credential dispatch, and routing.
+- Verification: `npx tsc --noEmit`, `npm run lint`, `npm run build`, and
+  `git diff --check` passed. Lint and build reported the same seven existing
+  `react-hooks/exhaustive-deps` warnings in unrelated files; no warning points
+  to this increment.
+- Scope: only the authorization record and focused login/API/type/test files
+  are changed. No backend, dependency, CI/CD, production, or credential
+  changes were made. The activation grant is held in component memory and the
+  verification mutation result is reset after extraction; the grant is not
+  persisted or placed in the URL, logs, or analytics.
+- Review status: implementation is ready for mandatory human VS Code diff
+  review. Independent Security, API, and Frontend approvals, all `OPEN-###`
+  items, and all formal production gates remain Pending. No commit is
+  authorized.

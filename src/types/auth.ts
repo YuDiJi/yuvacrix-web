@@ -17,6 +17,22 @@ export interface LoginPinRequest {
   pin: string;
 }
 
+export interface VerifyTemporaryPinRequest {
+  mobile: string;
+  temporaryPin: string;
+}
+
+export interface VerifyTemporaryPinResponse {
+  success: true;
+  activationGrant: string;
+  expiresInSeconds: 300;
+}
+
+export interface ActivatePinRequest {
+  grant: string;
+  privatePin: string;
+}
+
 export interface ApiErrorBody {
   success?: false;
   code?: string;
