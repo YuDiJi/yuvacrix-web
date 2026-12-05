@@ -8,6 +8,7 @@ import scoringReducer from "./scoring/scoringSlice";
 import sportReducer from "./sport/sportSlice";
 
 import { baseApi } from "./api/baseApi";
+import { adminApi } from "./api/adminApi";
 
 const rootReducer = combineReducers({
   auth: authReducer,
@@ -15,6 +16,7 @@ const rootReducer = combineReducers({
   scoring: scoringReducer,
   sport: sportReducer,
   [baseApi.reducerPath]: baseApi.reducer,
+  [adminApi.reducerPath]: adminApi.reducer,
 });
 
 const persistConfig = {
@@ -33,7 +35,7 @@ export const store = configureStore({
   middleware: (getDefaultMiddleware) =>
     getDefaultMiddleware({
       serializableCheck: false,
-    }).concat(baseApi.middleware),
+    }).concat(baseApi.middleware, adminApi.middleware),
 });
 
 export const persistor = persistStore(store);

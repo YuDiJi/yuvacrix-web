@@ -27,14 +27,17 @@ No CI pipeline (`.github/workflows/` not present).
 
 | Area | Coverage |
 |------|----------|
-| Auth / login | None; the harness smoke test covers no auth behavior |
+| Consumer auth / login | Existing OTP and PIN login/activation component tests |
+| Admin PIN prototype | Focused mocked UI/API tests under `src/app/admin/` and `src/store/api/adminApi*.test.ts`; no live backend/browser evidence |
 | Match creation wizard | None |
 | Live scoring | None |
 | Components | Harness only; no product component behavior yet |
 | Redux store / API layer | None |
 | E2E flows | None |
 
-Product behavior coverage remains effectively **0%**.
+Most product behavior remains lightly covered. The admin PIN prototype has
+focused mocked component and RTK Query contract coverage only; this does not
+replace live disposable-browser or formal verification evidence.
 
 ## Convention for New Tests
 

@@ -11,6 +11,7 @@ yuvacrix-web/
 │   │   ├── (app)/              # Authenticated routes + AppShell
 │   │   ├── (login)/            # Login + onboarding
 │   │   ├── (marketing)/        # Landing page
+│   │   ├── admin/               # Standalone platform-admin PIN routes (no AppShell)
 │   │   ├── globals.css         # Tailwind v4 + design tokens
 │   │   ├── layout.tsx          # Root layout (fonts, Redux providers)
 │   │   ├── global-error.tsx    # Root error boundary
@@ -45,6 +46,8 @@ yuvacrix-web/
 | `src/app/(app)/layout.tsx` | Wraps authenticated pages: `AuthInitializer`, `HeaderProvider`, `AppShell` |
 | `src/app/(login)/layout.tsx` | Phone-frame layout for auth flows (no AppShell) |
 | `src/app/(marketing)/layout.tsx` | Marketing site chrome |
+| `src/app/admin/login/page.tsx` | Standalone platform-admin login; uses admin session API only |
+| `src/app/admin/pin-management/page.tsx` | Standalone admin PIN UI; permission-gated user search and actions |
 | `src/app/(app)/loading.tsx` | Segment loading UI for `(app)` routes |
 | `src/app/(app)/error.tsx` | Segment error boundary for `(app)` routes |
 | `src/app/(app)/start-match/layout.tsx` | Nested flex column wrapper for match wizard |

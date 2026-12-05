@@ -49,6 +49,7 @@ Domain types live in `src/types/`:
 | File            | Covers                                                                            |
 | --------------- | --------------------------------------------------------------------------------- |
 | `auth.ts`       | Auth DTOs                                                                         |
+| `admin.ts`      | Admin principal, minimal user lookup result, temporary-PIN response               |
 | `user.ts`       | `User`, `MeResponse`                                                              |
 | `team.ts`       | `Team`, team requests                                                             |
 | `player.ts`     | Player entities                                                                   |
@@ -90,6 +91,24 @@ export const { useMyEndpointQuery } = teamApi;
    `ProtectedRoute` waits during initialization, so cleared browser storage with
    valid HttpOnly cookies does not flash or redirect to login.
 4. Session maintained via HTTP-only cookies (inferred from `credentials: "include"` — cookie details UNCONFIRMED — verify with team)
+
+### Separate platform-admin flow
+
+The standalone `/admin/login` and `/admin/pin-management` routes use
+`src/store/api/adminApi.ts`, an independent RTK Query API instance with
+`credentials: "include"`. It uses `/admin/auth/login`, `/admin/auth/me`,
+`/admin/auth/refresh`, and `/admin/auth/logout`; it does not use the consumer
+auth slice or consumer 401 interceptor. Login errors are generic, and the
+admin principal is read from `/admin/auth/me` for effective permissions.
+
+User lookup is requested only when `/admin/auth/me` includes `users.read`; the
+UI renders only id, name/username and mobile. Assign and reset each require
+their own effective permission. PIN mutations bootstrap the session-bound
+CSRF token and send it as `X-Yuvacrix-CSRF`; the token is used only inside the
+transient RTK Query mutation function. One-time temporary-PIN mutation results
+are reset from the API cache immediately after being copied into component
+memory for display, and clear on dismiss, logout, or unmount. These notes do
+not claim live browser/API acceptance.
 
 ## Error Handling Patterns
 
