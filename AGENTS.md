@@ -18,11 +18,13 @@ That index covers routing, state, components, API patterns, testing gaps, and st
 
 ```bash
 npm run dev      # local development
+npm test         # Vitest unit/component tests
 npm run lint     # ESLint (next/core-web-vitals)
 npm run build    # production build + type check
 ```
 
-No automated tests are configured yet.
+Vitest uses jsdom and Testing Library for local unit/component tests. Tests must
+mock server boundaries and never call production services or use real secrets.
 
 ## Spec-Driven Development
 
@@ -62,3 +64,25 @@ approved specification before planning or editing.
 
 These rules supplement rather than replace the RTK Query, App Router, state,
 styling, testing, and documentation rules above and in `docs/ai-context/`.
+
+### Local non-production prototypes
+
+The YuvaCrix Repository Owner may authorize a bounded local, non-production
+prototype before the formal production-delivery gates are complete. Before
+prototype code or test work begins, the authorization must be recorded in a
+dated Markdown file under `docs/prototype-authorizations/` and identify:
+
+- the owner and approving role;
+- the exact repository, worktree, branch, and baseline commit;
+- the canonical backend contract location and commit;
+- the bounded scope, permitted file and dependency changes, and exclusions;
+- mocked or isolated local test boundaries with no production data or secrets;
+- the required human VS Code diff review before any commit checkpoint;
+- completion, expiry, and revocation conditions; and
+- that the prototype satisfies no formal specification, verification, release,
+  or production gate.
+
+A prototype authorization permits only the operations it names. It never
+authorizes a commit, push, merge, deployment, CI/CD change, production access,
+real credential use, or unrecorded scope expansion. Production delivery remains
+subject to every Spec-Driven Development requirement above.
