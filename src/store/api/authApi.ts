@@ -1,8 +1,28 @@
-import { MeResponse, User } from "@/types/user";
+import type {
+  ApiErrorBody,
+  AuthenticatedUserResponse,
+  LoginPinRequest,
+  LoginPolicyResponse,
+} from "@/types/auth";
+import { MeResponse } from "@/types/user";
 import { baseApi } from "./baseApi";
+
+export function isLoginMethodDisabled(error: unknown): boolean {
+  if (!error || typeof error !== "object" || !("data" in error)) return false;
+  const data = error.data as ApiErrorBody | undefined;
+  return data?.code === "LOGIN_METHOD_DISABLED";
+}
 
 export const authApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
+    getLoginPolicy: builder.query<LoginPolicyResponse, void>({
+      query: () => ({
+        url: "/auth/login-policy",
+        method: "GET",
+      }),
+      keepUnusedDataFor: 0,
+    }),
+
     sendOtp: builder.mutation<
       {
         success: boolean;
@@ -23,10 +43,7 @@ export const authApi = baseApi.injectEndpoints({
     }),
 
     verifyOtp: builder.mutation<
-      {
-        token: string;
-        user: User;
-      },
+      AuthenticatedUserResponse,
       {
         mobile: string;
         otp: string;
@@ -39,6 +56,15 @@ export const authApi = baseApi.injectEndpoints({
           mobile,
           otp,
         },
+      }),
+      invalidatesTags: ["Auth"],
+    }),
+
+    loginPin: builder.mutation<AuthenticatedUserResponse, LoginPinRequest>({
+      query: ({ mobile, pin }) => ({
+        url: "/auth/login-pin",
+        method: "POST",
+        body: { mobile, pin },
       }),
       invalidatesTags: ["Auth"],
     }),
@@ -72,8 +98,10 @@ export const authApi = baseApi.injectEndpoints({
 });
 
 export const {
+  useGetLoginPolicyQuery,
   useSendOtpMutation,
   useVerifyOtpMutation,
+  useLoginPinMutation,
   useUpdateProfileMutation,
   useLazyGetMeQuery,
   useGetMeQuery,

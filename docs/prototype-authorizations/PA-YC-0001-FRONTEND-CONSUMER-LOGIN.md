@@ -112,3 +112,52 @@ authorized by this record.
   the unchanged smoke test then passed. No behavioral RED was claimed.
 - Prototype implementation: not started.
 - Formal SDD and release status: Pending; unchanged.
+
+## Consumer-login implementation increment — 2026-12-05
+
+The YuvaCrix Repository Owner and Product Owner explicitly authorizes one new
+bounded local, non-production implementation increment from frontend baseline
+`188e760600db1f006ee4c6c9b0d3ca61afba9e6d` on
+`codex/yc-0001-frontend`. The canonical backend contract remains
+`docs/specs/features/YC-0001-strict-otp-pin-authentication/spec.md` at backend
+branch `codex/yc-0001-integration`, commit
+`6b4d07292afaa4176828eb1c4e50ae141bdde9d4`.
+
+This increment authorizes only the consumer login scope already listed above:
+authoritative login-policy discovery, selection of the unchanged existing OTP
+experience, private-PIN login through the existing RTK Query/authentication
+state and routing boundaries, `LOGIN_METHOD_DISABLED` policy refetch, and
+focused local unit/component tests. Permitted files, dependencies, mocked test
+boundaries, secret-handling requirements, and explicit exclusions remain
+exactly as recorded above. No dependency change is expected for this increment.
+
+The owner decision authorizing this increment was supplied on 2026-12-05. It
+does not approve the canonical specification or satisfy any formal SDD,
+independent-review, verification, release, or production gate; every such gate
+and all `OPEN-###` items remain Pending. This increment expires when the agent
+stops for the required human VS Code diff review, and it authorizes no commit,
+push, merge, deployment, CI/CD change, production access, real credential use,
+new worktree, or scope expansion.
+
+### Increment evidence at review checkpoint
+
+- RED: the initial five-file focused command executed 17 tests; the unchanged
+  OTP journey passed and 16 assertions failed at the missing policy, endpoint,
+  PIN-input, form, and interceptor boundaries. A supplemental two-file RED
+  executed eight tests; the OTP regression passed and seven assertions failed,
+  including the missing disabled-mode callback and PIN loading behavior.
+- GREEN: the final five-file focused command passed 19 of 19 tests. The first
+  GREEN attempt exposed only test-harness mechanics (minimal matcher set,
+  Vitest mock hoisting, and missing mock exports); no product expectation was
+  weakened.
+- Regression: `npm test` passed six files and 20 of 20 tests; `npx tsc
+  --noEmit`, `npm run lint`, `npm run build`, and `git diff --check` passed.
+  Lint and build retained the same seven pre-existing hook warnings in
+  unrelated files.
+- Scope: no dependencies, backend files, CI/CD, production data, credentials,
+  temporary-PIN activation, or admin-PIN behavior changed. PIN values are held
+  only in component state and the RTK Query request body; they are not logged
+  or persisted.
+- Review status: implementation authored; mandatory human VS Code diff review
+  and all formal SDD, independent-review, release, and production gates remain
+  Pending. No commit is authorized.

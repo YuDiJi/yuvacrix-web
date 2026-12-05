@@ -7,6 +7,7 @@ import { cn } from "@/lib/cn";
 import { OtpInput } from "./Otpinput";
 
 import {
+  isLoginMethodDisabled,
   useLazyGetMeQuery,
   useSendOtpMutation,
   useVerifyOtpMutation,
@@ -48,7 +49,11 @@ function useCountdown(from: number, active: boolean, resetKey: number) {
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
-export function LoginForm() {
+interface LoginFormProps {
+  onLoginMethodDisabled?: () => void | Promise<void>;
+}
+
+export function LoginForm({ onLoginMethodDisabled }: LoginFormProps = {}) {
   const router = useRouter();
 
   const [step, setStep] = useState<Step>("phone");
@@ -104,7 +109,11 @@ export function LoginForm() {
       setCountdownResetKey((key) => key + 1);
 
       setStep("otp");
-    } catch {
+    } catch (error) {
+      if (isLoginMethodDisabled(error)) {
+        await onLoginMethodDisabled?.();
+        return;
+      }
       shake();
     }
   }
@@ -129,9 +138,13 @@ export function LoginForm() {
       } else {
         router.push("/on-boarding");
       }
-    } catch {
+    } catch (error) {
       verifyInFlight.current = false;
       setOtp("");
+      if (isLoginMethodDisabled(error)) {
+        await onLoginMethodDisabled?.();
+        return;
+      }
       shake();
     }
   }
@@ -147,6 +160,10 @@ export function LoginForm() {
       setCooldownSeconds(policy.cooldownSeconds);
       setValidForSeconds(policy.validForSeconds);
       setCountdownResetKey((key) => key + 1);
+    } catch (error) {
+      if (isLoginMethodDisabled(error)) {
+        await onLoginMethodDisabled?.();
+      }
     } finally {
       //   setLoading(false);
     }
