@@ -27,17 +27,14 @@ No CI pipeline (`.github/workflows/` not present).
 
 | Area | Coverage |
 |------|----------|
-| Consumer auth / login | Existing OTP and PIN login/activation component tests |
-| Admin PIN prototype | Focused mocked UI/API tests under `src/app/admin/` and `src/store/api/adminApi*.test.ts`; no live backend/browser evidence |
+| Consumer auth / login | OTP login and PIN login/activation component and API tests |
 | Match creation wizard | None |
 | Live scoring | None |
 | Components | Harness only; no product component behavior yet |
 | Redux store / API layer | None |
 | E2E flows | None |
 
-Most product behavior remains lightly covered. The admin PIN prototype has
-focused mocked component and RTK Query contract coverage only; this does not
-replace live disposable-browser or formal verification evidence.
+Most product behavior remains lightly covered; these focused tests do not replace broader integration or browser acceptance evidence.
 
 ## Convention for New Tests
 

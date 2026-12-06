@@ -257,3 +257,22 @@ behavior may be changed.
   review. Independent Security, API, and Frontend approvals, all `OPEN-###`
   items, and all formal production gates remain Pending. No commit is
   authorized.
+
+## Owner-selected consumer PIN journey — 2026-12-06
+
+The Repository Owner selected the existing admin-provisioned activation
+journey as the local prototype direction: an administrator in the separate
+admin application provisions a temporary PIN for an existing account and
+shares it out of band; the consumer enters it in this app to create a private
+PIN; successful activation signs the consumer in; future sign-ins use the
+private PIN; a consumer who forgot the PIN contacts an administrator for a
+reset. OTP and PIN modes remain mutually exclusive. No admin interface is
+included in `yuvacrix-web`.
+
+For this bounded follow-up at frontend branch `codex/yc-0001-frontend`,
+baseline `451c7c8030756be294402df752504247320937c1`, the owner authorizes the
+forgot-PIN contact instruction in the existing consumer PIN login screen only.
+No backend, API, OTP behavior, admin routes, account recovery, or other flow
+changes are authorized. This records a local prototype decision only; all
+OPEN items, independent approvals, and formal SDD/release/production gates
+remain Pending. No commit is authorized.

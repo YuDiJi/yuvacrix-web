@@ -186,6 +186,9 @@ export function PinLoginForm(_props: PinLoginFormProps) {
         >
           Activate with temporary PIN
         </button>
+        <p className="mt-3 text-center text-sm text-(--color-text-secondary)">
+          Forgot your PIN? Contact your administrator to reset it.
+        </p>
       </div>
     </form>
   );

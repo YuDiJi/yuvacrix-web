@@ -6,9 +6,8 @@ Based on grep/import analysis of `src/` — no Zustand, Jotai, Recoil, React Que
 
 | State kind | Tool | Location |
 |------------|------|----------|
-| Server / remote data | **RTK Query** (`baseApi`, `adminApi`) | `src/store/api/` |
-| Consumer client auth | **Redux slice** | `src/store/auth/authSlice.ts` |
-| Admin principal/session view | **Separate RTK Query API cache** (`adminApi`) | `src/store/api/adminApi.ts` |
+| Server / remote data | **RTK Query** (`baseApi`) | `src/store/api/` |
+| Global client auth | **Redux slice** | `src/store/auth/authSlice.ts` |
 | Match creation wizard | **Redux slice** (persisted) | `src/store/startMatch/startMatchSlice.ts` |
 | Live scoring flow | **Redux slice** (not persisted) | `src/store/scoring/scoringSlice.ts` |
 | App header UI | **React Context** | `src/providers/HeaderProvider.tsx` |
@@ -26,8 +25,7 @@ combineReducers({
   auth: authReducer,
   startMatch: startMatchReducer,
   scoring: scoringReducer,
-  [baseApi.reducerPath]: baseApi.reducer,  // consumer "api"
-  [adminApi.reducerPath]: adminApi.reducer,
+  [baseApi.reducerPath]: baseApi.reducer,  // "api"
 });
 ```
 
@@ -35,16 +33,9 @@ combineReducers({
 from the HttpOnly cookie session through `/users/me`; auth, scoring state, and
 RTK Query cache are **not** persisted.
 
-Platform-admin auth uses a separate `adminApi` reducer and credentialed base
-query. It never dispatches consumer `setCredentials`/`logout` or uses the
-consumer 401 refresh interceptor. Admin RTK Query state is excluded from
-persistence as well. Admin session cookies stay HttpOnly; access and refresh
-tokens are never copied into JavaScript state.
-
 Match Rules and scoring remain server-authoritative. The editor holds only unsaved typed overrides locally. Record Ball sends a stable `clientEventId` and displayed `baseInningsVersion`; conflicts refresh `ScoringState` instead of applying a client-calculated score.
 
-Middleware: default RTK middleware with `serializableCheck: false` plus both
-`baseApi.middleware` and `adminApi.middleware`.
+Middleware: default RTK middleware with `serializableCheck: false` + `baseApi.middleware`.
 
 ## Slice Responsibilities
 
@@ -74,7 +65,7 @@ Middleware: default RTK middleware with `serializableCheck: false` plus both
 
 ## RTK Query API Modules
 
-Consumer feature APIs below inject into `baseApi` (`src/store/api/baseApi.ts`):
+All inject into `baseApi` (`src/store/api/baseApi.ts`):
 
 | File | Domain |
 |------|--------|
@@ -85,12 +76,6 @@ Consumer feature APIs below inject into `baseApi` (`src/store/api/baseApi.ts`):
 | `matchRulesApi.ts` | Rule presets; match, tournament, and round rule reads/validation/mutations |
 | `scoringApi.ts` | Innings start, record ball, undo, bowler/batter changes |
 | `scorecardApi.ts` | Scorecard, summary, commentary, squads, and MVP reads |
-
-`adminApi.ts` is a separate `createApi` instance, not injected into consumer
-`baseApi`. It owns admin login/me/refresh/logout and user lookup/PIN mutations.
-Its refresh path is admin-only; PIN mutations obtain the CSRF token inside the
-transient mutation function and forward it as `X-Yuvacrix-CSRF`, without
-retaining the CSRF response in a query cache.
 
 Tag types: `Auth`, `Player`, `Members`, `Team`, `Matches`, `ScoringState`, `Scorecard`.
 
