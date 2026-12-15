@@ -15,8 +15,7 @@ vi.mock("@/store/hooks", () => ({ useAppDispatch: () => dispatch }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 vi.mock("@/store/api/authApi", () => ({
   useLoginPinMutation: () => [loginPin, loginPinState],
-  useVerifyTemporaryPinMutation: () => [vi.fn(), { isLoading: false, reset: vi.fn() }],
-  useActivatePinMutation: () => [vi.fn(), { isLoading: false, reset: vi.fn() }],
+  completePinRegistrationEphemerally: vi.fn(),
   isLoginMethodDisabled: (error: unknown) =>
     (error as { data?: { code?: string } })?.data?.code === "LOGIN_METHOD_DISABLED",
 }));
@@ -131,13 +130,18 @@ describe("PinLoginForm", () => {
     expect(screen.queryByText("Login method is disabled")).toBeNull();
   });
 
-  it("opens temporary-PIN activation from the PIN login screen", async () => {
+  it("omits temporary-PIN activation, opens mobile registration, and shows admin forgot-PIN guidance", async () => {
     render(<PinLoginForm onLoginMethodDisabled={vi.fn()} />);
+    expect(screen.queryByRole("button", { name: /activate with temporary pin/i })).toBeNull();
+    expect(screen.getByText(/forgot your pin\? contact your administrator/i)).toBeTruthy();
     const actor = userEvent.setup();
 
     await actor.click(
-      screen.getByRole("button", { name: /activate with temporary pin/i }),
+      screen.getByRole("button", { name: /create account with mobile/i }),
     );
-    expect(screen.getByRole("heading", { name: /verify temporary pin/i })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: /create your account/i })).toBeTruthy();
+
+    await actor.click(screen.getByRole("button", { name: /back to sign in/i }));
+    expect(screen.getByRole("button", { name: /sign in with pin/i })).toBeTruthy();
   });
 });

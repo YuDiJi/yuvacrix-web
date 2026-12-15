@@ -33,6 +33,11 @@ export interface ActivatePinRequest {
   privatePin: string;
 }
 
+export interface CompletePinRegistrationRequest {
+  mobile: string;
+  privatePin: string;
+}
+
 export interface ApiErrorBody {
   success?: false;
   code?: string;

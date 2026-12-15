@@ -17,11 +17,13 @@ const publicCredentialPaths = new Set([
   "/auth/login-pin",
   "/auth/verify-temporary-pin",
   "/auth/activate-pin",
+  "/auth/register/complete",
 ]);
 const authenticationSuccessPaths = new Set([
   "/auth/verify-otp",
   "/auth/login-pin",
   "/auth/activate-pin",
+  "/auth/register/complete",
 ]);
 
 function requestPath(args: string | FetchArgs): string {

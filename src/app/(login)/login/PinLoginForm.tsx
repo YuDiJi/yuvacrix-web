@@ -12,7 +12,7 @@ import {
 import { setCredentials } from "@/store/auth/authSlice";
 import { useAppDispatch } from "@/store/hooks";
 import { PinInput } from "./PinInput";
-import { PinActivationFlow } from "./PinActivationFlow";
+import { PinRegistrationFlow } from "./PinRegistrationFlow";
 
 interface PinLoginFormProps {
   onLoginMethodDisabled: () => void | Promise<void>;
@@ -27,7 +27,7 @@ export function PinLoginForm(_props: PinLoginFormProps) {
   const [pin, setPin] = useState("");
   const [mobileInteracted, setMobileInteracted] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [showActivation, setShowActivation] = useState(false);
+  const [showRegistration, setShowRegistration] = useState(false);
 
   const mobileValid = /^[6-9][0-9]{9}$/.test(mobile);
   const pinDigits = pin.replace(/[^0-9]/g, "");
@@ -54,10 +54,10 @@ export function PinLoginForm(_props: PinLoginFormProps) {
     }
   }
 
-  if (showActivation) {
+  if (showRegistration) {
     return (
-      <PinActivationFlow
-        onCancel={() => setShowActivation(false)}
+      <PinRegistrationFlow
+        onCancel={() => setShowRegistration(false)}
         onLoginMethodDisabled={onLoginMethodDisabled}
       />
     );
@@ -180,11 +180,11 @@ export function PinLoginForm(_props: PinLoginFormProps) {
             setPin("");
             setErrorMessage(null);
             loginPinState.reset();
-            setShowActivation(true);
+            setShowRegistration(true);
           }}
           className="mt-4 h-11 w-full rounded-xl border border-(--color-bg-border) font-semibold text-(--color-text-secondary)"
         >
-          Activate with temporary PIN
+          Create account with mobile
         </button>
         <p className="mt-3 text-center text-sm text-(--color-text-secondary)">
           Forgot your PIN? Contact your administrator to reset it.

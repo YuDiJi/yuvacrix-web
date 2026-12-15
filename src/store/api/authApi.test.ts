@@ -22,7 +22,8 @@ async function loadApi() {
     middleware: (getDefaultMiddleware) =>
       getDefaultMiddleware().concat(authApi.middleware),
   });
-  return { authApi, store };
+  const { completePinRegistrationEphemerally } = await import("./authApi");
+  return { authApi, store, completePinRegistrationEphemerally };
 }
 
 function jsonResponse(body: unknown, status = 200) {
@@ -109,6 +110,35 @@ describe("YC-0001 auth API contracts", () => {
 
     expect(result.error).toMatchObject({ status: 401 });
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("completes PIN registration directly with mobile and privatePin without OTP or registration grant", async () => {
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
+      jsonResponse({ success: true, user }, 201),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const { authApi, store, completePinRegistrationEphemerally } = await loadApi();
+
+    expect("sendRegistrationOtp" in authApi.endpoints).toBe(false);
+    expect("verifyRegistrationOtp" in authApi.endpoints).toBe(false);
+
+    const complete = await completePinRegistrationEphemerally(store.dispatch, {
+      mobile: "9876543210",
+      privatePin: "804271",
+    });
+    expect(complete.success).toBe(true);
+
+    const requests = fetchMock.mock.calls.map(([input]) => input as Request);
+    expect(requests.map((request) => request.url)).toEqual([
+      "https://api.example.test/api/v1/auth/register/complete",
+    ]);
+    expect(requests[0].headers.get("authorization")).toBeNull();
+    expect(await requests[0].clone().json()).toEqual({
+      mobile: "9876543210",
+      privatePin: "804271",
+    });
+    const state = JSON.stringify(store.getState());
+    expect(state).not.toContain("804271");
   });
 
   it("verifies a temporary PIN through the canonical no-session endpoint", async () => {
@@ -228,6 +258,30 @@ describe("YC-0001 auth API contracts", () => {
     );
 
     expect(result.error).toMatchObject({ status: 401 });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not refresh an unauthenticated session after registration completion rejection", async () => {
+    window.history.replaceState({}, "", "/login");
+    const fetchMock = vi.fn(async () =>
+      jsonResponse(
+        {
+          success: false,
+          code: "INVALID_CREDENTIALS",
+          message: "Unable to authenticate",
+        },
+        401,
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const { store, completePinRegistrationEphemerally } = await loadApi();
+
+    await expect(
+      completePinRegistrationEphemerally(store.dispatch, {
+        mobile: "9876543210",
+        privatePin: "804271",
+      }),
+    ).rejects.toMatchObject({ status: 401 });
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

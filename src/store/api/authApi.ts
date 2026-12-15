@@ -2,6 +2,7 @@ import type {
   ApiErrorBody,
   ActivatePinRequest,
   AuthenticatedUserResponse,
+  CompletePinRegistrationRequest,
   LoginPinRequest,
   LoginPolicyResponse,
   VerifyTemporaryPinRequest,
@@ -9,11 +10,21 @@ import type {
 } from "@/types/auth";
 import { MeResponse } from "@/types/user";
 import { baseApi } from "./baseApi";
+import type { AppDispatch } from "@/store";
 
 export function isLoginMethodDisabled(error: unknown): boolean {
   if (!error || typeof error !== "object" || !("data" in error)) return false;
   const data = error.data as ApiErrorBody | undefined;
   return data?.code === "LOGIN_METHOD_DISABLED";
+}
+
+export function completePinRegistrationEphemerally(
+  dispatch: AppDispatch,
+  input: CompletePinRegistrationRequest,
+) {
+  return dispatch(
+    authApi.endpoints.completePinRegistration.initiate(input, { track: false }),
+  ).unwrap();
 }
 
 export const authApi = baseApi.injectEndpoints({
@@ -89,6 +100,18 @@ export const authApi = baseApi.injectEndpoints({
         method: "POST",
         headers: { Authorization: `Activation ${grant}` },
         body: { privatePin },
+      }),
+      invalidatesTags: ["Auth"],
+    }),
+
+    completePinRegistration: builder.mutation<
+      AuthenticatedUserResponse,
+      CompletePinRegistrationRequest
+    >({
+      query: ({ mobile, privatePin }) => ({
+        url: "/auth/register/complete",
+        method: "POST",
+        body: { mobile, privatePin },
       }),
       invalidatesTags: ["Auth"],
     }),

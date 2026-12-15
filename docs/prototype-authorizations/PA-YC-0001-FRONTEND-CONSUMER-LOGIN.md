@@ -276,3 +276,73 @@ No backend, API, OTP behavior, admin routes, account recovery, or other flow
 changes are authorized. This records a local prototype decision only; all
 OPEN items, independent approvals, and formal SDD/release/production gates
 remain Pending. No commit is authorized.
+
+## Owner-authorized PIN registration increment — 2026-12-06
+
+The Repository Owner authorizes this bounded local, non-production consumer
+registration increment at frontend branch `codex/yc-0001-frontend`, baseline
+`84601413cbbafca45fbece452f4b5ba02d4e2dc9`. The backend contract source is
+`yuvacrix-api` branch `codex/yc-0001-integration`, baseline
+`1cdb009867ccc07c5397a30ef695d76055f5dab7`, with the owner-approved Proposed
+revision 8 and `PA-YC-0001-PIN-REGISTRATION.md` recorded in that worktree.
+
+Authorized behavior:
+
+- In PIN mode, a new consumer can choose registration, enter a mobile number,
+  verify an OTP sent only for registration, then set a private six-digit PIN.
+- OTP verification returns a five-minute single-use registration grant, not a
+  normal logged-in session. Hold it in component memory only; never persist it
+  in Redux, retained RTK Query results, local/session storage, URL, logs,
+  analytics, or test artifacts. Clear it on refresh, navigation, unmount,
+  success, and failure.
+- Submit registration completion with the grant in the canonical
+  Authorization header and the private PIN in the body. Call `setCredentials`
+  and navigate into the existing app only after successful backend completion.
+- Keep existing OTP login behavior when policy is OTP. In PIN mode, existing
+  OTP login remains unavailable; do not add OTP fallback for existing users.
+  PIN login remains mobile plus private PIN. Forgotten PIN continues to direct
+  the consumer to contact the administrator for reset.
+- Preserve consumer-only routes and auth state. Do not add platform-admin
+  login, admin PIN routes, or admin state to `yuvacrix-web`.
+
+Permitted frontend files are limited to the nearest consumer login/register
+components under `src/app/(login)/`, the existing `src/store/api/authApi.ts`,
+only required auth request/response types and state integration, focused tests,
+and architecture/testing documentation where the implementation changes a
+documented pattern. No new dependency or unrelated refactor is authorized.
+
+Tests use synthetic fixtures and mocked RTK Query/network boundaries only.
+Verify mode boundaries, OTP verification, grant memory/cleanup, PIN policy,
+completion success/errors, auth-state isolation, routing, and existing OTP/PIN
+login regressions. `npm test`, TypeScript, lint, build, and `git diff --check`
+are authorized. No real SMS, credentials, users, production access, backend
+edits from this worktree, CI/CD, commit, push, merge, deployment, or new
+worktree is authorized.
+
+This local owner authorization does not approve formal revision 8 or any
+Requirements, Technical Design, independent Security/API/Frontend, Verification,
+Release, or production gate. All OPEN items remain Pending or partially open.
+Stop at human VS Code diff review; no commit is authorized.
+
+## Owner-authorized direct PIN registration and simplified login increment — 2026-12-15
+
+On 2026-12-15, the Repository Owner explicitly authorized updating this local
+non-production frontend prototype at `codex/yc-0001-frontend`
+(`/Users/jigarpariyar/Desktop/YUVACRIX/yuvacrix-web`) to match `yuvacrix-api`
+Proposed revision 9:
+
+- In PIN mode, registration prompts for mobile number and private six-digit PIN,
+  then confirms the private PIN client-side before calling
+  `POST /api/v1/auth/register/complete` with `{ mobile, privatePin }` (no OTP
+  verification or registration grant). Remove registration OTP calls from
+  `authApi.ts` and `PinRegistrationFlow.tsx`.
+- Keep consumer login to mobile + private PIN (`POST /api/v1/auth/login-pin`),
+  keep the forgot-PIN instruction directing the user to contact an
+  administrator, and remove the `"Activate with temporary PIN"` button/entry
+  point from `PinLoginForm.tsx` (leaving backend admin/activation endpoints
+  intact).
+- Keep PIN values in component memory only (cleared on submit/error/unmount and
+  redacted from Redux DevTools), preserve existing OTP mode when policy is
+  `OTP`, and add no admin UI or routes.
+- All formal SDD gates, independent reviews, and `OPEN` items remain Pending.
+  Stop at human VS Code diff review; no commit is authorized.
