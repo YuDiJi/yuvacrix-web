@@ -13,6 +13,22 @@ function redact(value: unknown): unknown {
   );
 }
 
+export function sanitizeDevToolsState<S>(state: S): S {
+  if (!state || typeof state !== "object") return state;
+  const record = state as Record<string, unknown>;
+  const apiState = record.api;
+  if (!apiState || typeof apiState !== "object") return state;
+  const apiRecord = apiState as Record<string, unknown>;
+  if (!apiRecord.mutations || typeof apiRecord.mutations !== "object") return state;
+  return {
+    ...record,
+    api: {
+      ...apiRecord,
+      mutations: redact(apiRecord.mutations),
+    },
+  } as S;
+}
+
 export function sanitizeDevToolsAction<A extends Action>(action: A): A {
   if (!action || typeof action !== "object") return action;
   const record = action as Record<string, unknown>;

@@ -327,9 +327,10 @@ Stop at human VS Code diff review; no commit is authorized.
 ## Owner-authorized direct PIN registration and simplified login increment — 2026-12-15
 
 On 2026-12-15, the Repository Owner explicitly authorized updating this local
-non-production frontend prototype at `codex/yc-0001-frontend`
-(`/Users/jigarpariyar/Desktop/YUVACRIX/yuvacrix-web`) to match `yuvacrix-api`
-Proposed revision 9:
+non-production prototype at `codex/yc-0001-frontend`
+(`/Users/jigarpariyar/Desktop/YUVACRIX/yuvacrix-web`), referencing `yuvacrix-api`
+branch `codex/yc-0001-integration` (`spec.md` Proposed revision 9, commits
+`473caf2`, `ff0dee3`, and the enumeration-oracle follow-up):
 
 - In PIN mode, registration prompts for mobile number and private six-digit PIN,
   then confirms the private PIN client-side before calling
@@ -341,8 +342,12 @@ Proposed revision 9:
   administrator, and remove the `"Activate with temporary PIN"` button/entry
   point from `PinLoginForm.tsx` (leaving backend admin/activation endpoints
   intact).
-- Keep PIN values in component memory only (cleared on submit/error/unmount and
-  redacted from Redux DevTools), preserve existing OTP mode when policy is
-  `OTP`, and add no admin UI or routes.
+- Permitted files for this increment include `src/app/(login)/login/`,
+  `src/store/api/authApi.ts`, `src/store/api/baseApi.ts`,
+  `src/store/index.ts`, `src/store/sanitizeDevToolsAction.ts`,
+  `src/types/auth.ts`, focused tests, and `docs/ai-context/`. Keep PIN values
+  in component memory only (cleared on submit/error/cancel and redacted from
+  Redux DevTools), preserve existing OTP mode when policy is `OTP`, and add no
+  admin UI or routes.
 - All formal SDD gates, independent reviews, and `OPEN` items remain Pending.
-  Stop at human VS Code diff review; no commit is authorized.
+  Explicit owner authorization is required before any commit or push to `main`.

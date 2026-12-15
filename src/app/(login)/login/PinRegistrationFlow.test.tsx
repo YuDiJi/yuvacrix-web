@@ -103,11 +103,12 @@ describe("PIN registration flow (direct mobile + PIN + confirm PIN)", () => {
     expect((screen.getByRole("button", { name: /continue/i }) as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it("clears PIN state on failure, surfaces generic/throttle errors, handles LOGIN_METHOD_DISABLED, and routes completed profiles to /mode", async () => {
+  it("clears PIN state on failure, surfaces generic/throttle/503 errors, supports Back from confirm, handles LOGIN_METHOD_DISABLED, and routes completed profiles to /mode", async () => {
     const onLoginMethodDisabled = vi.fn();
     mocks.completePinRegistrationEphemerally
       .mockRejectedValueOnce({ status: 401 })
       .mockRejectedValueOnce({ status: 429 })
+      .mockRejectedValueOnce({ status: 503 })
       .mockRejectedValueOnce({ status: 403, data: { code: "LOGIN_METHOD_DISABLED" } })
       .mockResolvedValueOnce({ success: true, user: { ...user, isProfileCompleted: true } });
 
@@ -117,6 +118,10 @@ describe("PIN registration flow (direct mobile + PIN + confirm PIN)", () => {
     await actor.type(screen.getByLabelText(/mobile number/i), "9876543210");
     await actor.click(screen.getByLabelText("PIN digit 1"));
     await actor.paste("804271");
+    await actor.click(screen.getByRole("button", { name: /continue/i }));
+    await actor.click(await screen.findByRole("button", { name: /^back$/i }));
+    expect(screen.getByRole("heading", { name: /create your account/i })).toBeTruthy();
+
     await actor.click(screen.getByRole("button", { name: /continue/i }));
     await actor.click(await screen.findByLabelText("PIN digit 1"));
     await actor.paste("804271");
@@ -133,6 +138,14 @@ describe("PIN registration flow (direct mobile + PIN + confirm PIN)", () => {
     await actor.paste("804271");
     await actor.click(screen.getByRole("button", { name: /create account/i }));
     expect((await screen.findByRole("alert")).textContent).toMatch(/too many attempts/i);
+
+    await actor.click(screen.getByLabelText("PIN digit 1"));
+    await actor.paste("804271");
+    await actor.click(screen.getByRole("button", { name: /continue/i }));
+    await actor.click(await screen.findByLabelText("PIN digit 1"));
+    await actor.paste("804271");
+    await actor.click(screen.getByRole("button", { name: /create account/i }));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/temporarily unavailable/i);
 
     await actor.click(screen.getByLabelText("PIN digit 1"));
     await actor.paste("804271");
