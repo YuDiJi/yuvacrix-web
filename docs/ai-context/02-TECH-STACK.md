@@ -26,10 +26,6 @@ Versions below are from `package.json` ranges where noted, **resolved versions f
 | DnD | `@dnd-kit/sortable` | ^10.0.0 | UNCONFIRMED — verify lockfile if pinning |
 | Lint | `eslint` | ^8.57.0 | **8.57.1** |
 | Lint | `eslint-config-next` | ^14.2.35 | **14.2.35** |
-| Test | `vitest` | 4.1.12 | **4.1.12** |
-| Test DOM | `jsdom` | 27.4.0 | **27.4.0** |
-| Test UI | `@testing-library/react` | 16.3.3 | **16.3.3** |
-| Test interaction | `@testing-library/user-event` | 14.6.14 | **14.6.14** |
 | Types | `@types/node` | ^20 | UNCONFIRMED — verify lockfile if pinning |
 | Types | `@types/react` | ^18.3.29 | UNCONFIRMED — verify lockfile if pinning |
 | Types | `@types/react-dom` | ^18.3.7 | UNCONFIRMED — verify lockfile if pinning |
@@ -45,7 +41,7 @@ Versions below are from `package.json` ranges where noted, **resolved versions f
 | Prettier | **No** | No config file found |
 | Husky / lint-staged | **No** | No hooks configured |
 | CI | **No** | No `.github/workflows/` found |
-| Test runner | **Vitest** | jsdom + Testing Library; local only, no CI workflow |
+| Test runner | **None configured** | No Jest/Vitest/Playwright config or test files |
 
 ## Scripts (`package.json`)
 
@@ -53,8 +49,7 @@ Versions below are from `package.json` ranges where noted, **resolved versions f
 "dev": "next dev",
 "build": "next build",
 "start": "next start",
-"lint": "next lint",
-"test": "vitest run"
+"lint": "next lint"
 ```
 
 No `typecheck` script — run `npx tsc --noEmit` manually if needed.

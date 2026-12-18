@@ -32,7 +32,7 @@ Extend `baseApi` with `injectEndpoints`:
 
 | Module             | Key endpoints                                                                                           |
 | ------------------ | ------------------------------------------------------------------------------------------------------- |
-| `authApi.ts`       | OTP/PIN login, direct PIN registration (`POST /auth/register/complete`), `GET /users/me`, profile update and logout |
+| `authApi.ts`       | `POST /auth/send-otp`, `POST /auth/verify-otp`, `GET /users/me`, `PATCH /users/me`, `POST /auth/logout` |
 | `teamApi.ts`       | Team listing, detail, create                                                                            |
 | `playerApi.ts`     | Player search, create                                                                                   |
 | `matchApi.ts`      | `POST /matches`, lineup, toss, `GET` my matches                                                         |
@@ -82,15 +82,6 @@ export const { useMyEndpointQuery } = teamApi;
 4. Use generated hook in Client component — do not call `fetch` directly
 
 ## Auth Flow
-
-The public login page selects OTP or PIN using `GET /auth/login-policy`. In
-PIN mode, the consumer signs in with mobile and private PIN, sees the
-admin-contact notice for forgotten PINs, or registers directly with mobile
-number, private PIN, and confirm PIN through an untracked RTK Query mutation
-(`POST /auth/register/complete`) so the PIN is not retained in the API cache.
-DevTools actions redact PIN, OTP, and grant fields. Successful registration and
-login dispatch `setCredentials`; HttpOnly cookies remain the session authority.
-Admin PIN UI is not part of this consumer app.
 
 1. User enters mobile → `useSendOtpMutation`
 2. OTP verify → `useVerifyOtpMutation` → dispatch `setCredentials`

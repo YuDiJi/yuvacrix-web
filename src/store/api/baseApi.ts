@@ -13,18 +13,6 @@ const baseQuery = fetchBaseQuery({
 type BaseQueryResult = Awaited<ReturnType<typeof baseQuery>>;
 let refreshInFlight: Promise<BaseQueryResult> | null = null;
 let authenticationFailureHandled = false;
-const publicCredentialPaths = new Set([
-  "/auth/login-pin",
-  "/auth/verify-temporary-pin",
-  "/auth/activate-pin",
-  "/auth/register/complete",
-]);
-const authenticationSuccessPaths = new Set([
-  "/auth/verify-otp",
-  "/auth/login-pin",
-  "/auth/activate-pin",
-  "/auth/register/complete",
-]);
 
 function requestPath(args: string | FetchArgs): string {
   return typeof args === "string" ? args : args.url;
@@ -53,15 +41,11 @@ const baseQueryWithInterceptor: BaseQueryFn<
   let result = await baseQuery(args, api, extraOptions);
   const path = requestPath(args);
 
-  if (!result.error && authenticationSuccessPaths.has(path)) {
+  if (!result.error && path === "/auth/verify-otp") {
     authenticationFailureHandled = false;
   }
 
-  if (
-    result.error?.status === 401 &&
-    path !== "/auth/refresh" &&
-    !publicCredentialPaths.has(path)
-  ) {
+  if (result.error?.status === 401 && path !== "/auth/refresh") {
     if (!refreshInFlight) {
       refreshInFlight = Promise.resolve(
         baseQuery(
