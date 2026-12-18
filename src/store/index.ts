@@ -8,6 +8,10 @@ import scoringReducer from "./scoring/scoringSlice";
 import sportReducer from "./sport/sportSlice";
 
 import { baseApi } from "./api/baseApi";
+import {
+  sanitizeDevToolsAction,
+  sanitizeDevToolsState,
+} from "./sanitizeDevToolsAction";
 
 const rootReducer = combineReducers({
   auth: authReducer,
@@ -29,6 +33,10 @@ const persistedReducer = persistReducer(persistConfig, rootReducer);
 
 export const store = configureStore({
   reducer: persistedReducer,
+  devTools: {
+    actionSanitizer: sanitizeDevToolsAction,
+    stateSanitizer: sanitizeDevToolsState,
+  },
 
   middleware: (getDefaultMiddleware) =>
     getDefaultMiddleware({
