@@ -69,7 +69,7 @@ All inject into `baseApi` (`src/store/api/baseApi.ts`):
 
 | File | Domain |
 |------|--------|
-| `authApi.ts` | OTP, verify, getMe, updateProfile, logout |
+| `authApi.ts` | OTP/PIN login, direct PIN registration, getMe, updateProfile, logout |
 | `teamApi.ts` | Teams CRUD, owned teams |
 | `playerApi.ts` | Player search/create |
 | `matchApi.ts` | Create match, lineup, toss, match list |

@@ -2,17 +2,15 @@
 
 ## Current State
 
-**No automated tests exist in this repository.**
+Vitest is configured for local unit and component tests with jsdom, React
+Testing Library, and user-event. The initial smoke test proves React rendering
+and browser-style interaction; it is test-harness evidence, not feature
+coverage.
 
-Verified by glob search — zero files matching `*.test.*`, `*.spec.*`, or e2e directories. No configuration found for:
-
-- Jest
-- Vitest
-- Playwright
-- Cypress
-- Testing Library
-
-`.gitignore` includes `/coverage` but nothing generates coverage today.
+- Config: `vitest.config.mts`
+- Shared cleanup: `test/setup.ts`
+- Harness smoke test: `test/test-harness.smoke.test.tsx`
+- No Playwright, Cypress, coverage service, or CI test workflow is configured.
 
 ## What Runs Today
 
@@ -21,6 +19,7 @@ Verified by glob search — zero files matching `*.test.*`, `*.spec.*`, or e2e d
 | ESLint | `npm run lint` | `.eslintrc.json` → `next/core-web-vitals` |
 | TypeScript | `npx tsc --noEmit` | `tsconfig.json` strict mode — **no npm script** |
 | Build | `npm run build` | Implicit type-check via Next.js build |
+| Unit/component tests | `npm test` | `vitest.config.mts` → jsdom + `test/setup.ts` |
 
 No CI pipeline (`.github/workflows/` not present).
 
@@ -28,35 +27,32 @@ No CI pipeline (`.github/workflows/` not present).
 
 | Area | Coverage |
 |------|----------|
-| Auth / login | None |
+| Consumer auth / login | OTP login and PIN login/activation component and API tests |
 | Match creation wizard | None |
 | Live scoring | None |
-| Components | None |
+| Components | Harness only; no product component behavior yet |
 | Redux store / API layer | None |
 | E2E flows | None |
 
-Rough coverage: **0%**.
+Most product behavior remains lightly covered; these focused tests do not replace broader integration or browser acceptance evidence.
 
-## Convention for New Tests (when introduced)
+## Convention for New Tests
 
-No existing tests to copy. If the team adds a test runner, align with these repo facts:
-
-1. **Framework choice is UNCONFIRMED — verify with team.** Vitest + Testing Library is a common fit for Next.js 14 + RTK Query, but nothing is configured yet.
-
-2. **Suggested file placement** (not yet established):
-   - Unit: co-located `ComponentName.test.tsx` next to component, or `__tests__/` sibling folder
-   - Store: `src/store/**/*.test.ts`
-   - E2E: `e2e/` at repo root
-
-3. **Mock RTK Query** rather than hitting `NEXT_PUBLIC_API_URL` in unit tests.
-
-4. **Do not commit real env values** — mock `process.env.NEXT_PUBLIC_API_URL`.
-
-5. **Run before PR:** at minimum `npm run lint` and `npm run build` until a test script exists.
+1. Use Vitest for deterministic unit/component behavior and Testing Library for
+   user-visible component interaction.
+2. Co-locate focused product tests beside the owning component/module unless a
+   feature has a clearer local test folder. Keep harness-wide setup under
+   `test/`.
+3. Mock RTK Query boundaries; never call `NEXT_PUBLIC_API_URL`, real users, SMS,
+   or production services from unit/component tests.
+4. Do not use real credentials or commit environment values. Secret values must
+   not enter logs, snapshots, URLs, analytics, or persistent browser storage.
+5. Run focused tests first, then `npm test`, `npm run lint`,
+   `npx tsc --noEmit`, and `npm run build`.
 
 ## Pre-PR Manual Test Checklist (inferred from features)
 
-Until automated tests exist, manually verify affected flows:
+Until affected flows have automated coverage, manually verify:
 
 - [ ] OTP login and redirect
 - [ ] Team selection / create team / add player
@@ -69,5 +65,6 @@ Until automated tests exist, manually verify affected flows:
 
 ## Known Gaps
 
-- No test runner means regressions in scoring flow (recent bugfix commits: `inningsBugfix`, `matchComplete`) are caught manually only.
+- Only the harness itself is automated; product regressions are still caught
+  manually until focused tests are added.
 - The `add-tournaments-series` placeholder route has no implementation or tests.
