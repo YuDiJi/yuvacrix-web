@@ -1,7 +1,7 @@
 // ─── Server Component — no "use client" ──────────────────────────────────────
 
 import Image from "next/image";
-import { LoginForm } from "./Loginform";
+import { LoginPolicyGate } from "./LoginPolicyGate";
 
 export const metadata = {
   title: "Sign In — YuvaCrix",
@@ -27,7 +27,7 @@ export default function LoginPage() {
 
         {/* ── Login form — overlays the image at the bottom ── */}
         <div className="absolute inset-x-0 bottom-0 z-20 rounded-t-[28px] bg-(--color-bg-card) px-6 pb-8 pt-7 shadow-[0_-4px_32px_rgba(13,27,62,0.18)]">
-          <LoginForm />
+          <LoginPolicyGate />
         </div>
       </div>
     </div>
