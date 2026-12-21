@@ -446,6 +446,14 @@ export const routeConfig: Record<string, RouteConfig> = {
     },
   },
 
+  "/auctions/[auctionId]": {
+    title: "Tournament Auction",
+    showBackButton: true,
+    back: {
+      type: "history",
+    },
+  },
+
   "/feedback": {
     title: "Feedback & Support",
     showBackButton: false,

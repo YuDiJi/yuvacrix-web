@@ -1,4 +1,4 @@
-import { CreatePlayerDto, GetPlayerResponse } from "@/types/player";
+import { CreatePlayerDto, GetPlayerResponse, Player } from "@/types/player";
 import { baseApi } from "./baseApi";
 
 export const playerApi = baseApi.injectEndpoints({
@@ -34,6 +34,16 @@ export const playerApi = baseApi.injectEndpoints({
         params: { mobile },
       }),
     }),
+
+    searchPlayers: builder.query<
+      { success?: boolean; players?: Player[]; data?: Player[] },
+      { q: string; limit?: number }
+    >({
+      query: ({ q, limit = 10 }) => ({
+        url: "/players/search",
+        params: { q, limit },
+      }),
+    }),
   }),
 });
 
@@ -43,4 +53,5 @@ export const {
   useGetPlayerQuery,
   useSearchPlayerMobileQuery,
   useLazySearchPlayerMobileQuery,
+  useLazySearchPlayersQuery,
 } = playerApi;

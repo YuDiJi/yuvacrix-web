@@ -18,6 +18,8 @@ import { useParams, useRouter } from "next/navigation";
 
 import { Button } from "@/components/common/Button";
 import { S3Image } from "@/components/common/S3Image";
+import { TournamentAuctionBanner } from "@/components/auction/TournamentAuctionBanner";
+import { SPORT_TYPES } from "@/types/sport";
 
 import { cn } from "@/lib/cn";
 import {
@@ -397,6 +399,19 @@ export default function VolleyballTournamentOverviewPage() {
             finalFixture={completedFinalFixture}
           />
         )}
+
+        {/* =================================================
+            PLAYER AUCTION
+        ================================================= */}
+
+        <TournamentAuctionBanner
+          sportType={SPORT_TYPES.VOLLEYBALL}
+          tournamentId={tournamentId}
+          tournamentStatus={tournament.status}
+          teamCount={registeredTeams.length}
+          fixtureCount={totalFixtures}
+          canManage={canManageTournament && !isTournamentCompleted}
+        />
 
         {/* =================================================
             PRIMARY ACTION

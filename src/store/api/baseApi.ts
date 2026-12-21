@@ -135,6 +135,9 @@ export const baseApi = createApi({
     "VolleyballPerformance",
     "VolleyballProfile",
     "VolleyballHome",
+    "Auction",
+    "AuctionTeams",
+    "AuctionPlayers",
   ],
 
   endpoints: () => ({}),

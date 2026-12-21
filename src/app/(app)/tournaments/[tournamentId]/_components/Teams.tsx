@@ -1,3 +1,4 @@
+import { TournamentAuctionBanner } from "@/components/auction/TournamentAuctionBanner";
 import { TeamCard } from "@/components/cricket/team/TeamCard";
 import { cn } from "@/lib/cn";
 import { useGetTournamentTeamsQuery } from "@/store/api/cricket/tournamentTeamApi";
@@ -14,7 +15,15 @@ import {
 import { useParams, useRouter } from "next/navigation";
 import React, { useState } from "react";
 
-const Teams = ({ isAdmin }: { isAdmin: boolean }) => {
+const Teams = ({
+  isAdmin,
+  tournamentStatus = "DRAFT",
+  fixtureCount = 0,
+}: {
+  isAdmin: boolean;
+  tournamentStatus?: string;
+  fixtureCount?: number;
+}) => {
   const router = useRouter();
   const params = useParams();
   const tournamentId = params.tournamentId as string;
@@ -78,7 +87,17 @@ const Teams = ({ isAdmin }: { isAdmin: boolean }) => {
 
   if (teams.length === 0) {
     return (
-      <div className="flex flex-1 items-center justify-center p-5">
+      <div className="space-y-4 p-4">
+        <TournamentAuctionBanner
+          sportType={SPORT_TYPES.CRICKET}
+          tournamentId={tournamentId}
+          tournamentStatus={tournamentStatus}
+          teamCount={0}
+          fixtureCount={fixtureCount}
+          canManage={isAdmin}
+        />
+
+        <div className="flex flex-1 items-center justify-center p-1">
         <div className="w-full max-w-sm rounded-3xl border border-(--color-bg-border) bg-(--color-bg-card) p-8 text-center shadow-(--shadow-card)">
           {/* Illustration */}
           <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-(--color-bg-tint)">
@@ -131,11 +150,22 @@ const Teams = ({ isAdmin }: { isAdmin: boolean }) => {
           )}
         </div>
       </div>
+      </div>
     );
   }
 
   return (
     <div className="relative min-h-full bg-(--color-bg-base) p-4 pb-24">
+      <div className="mb-4">
+        <TournamentAuctionBanner
+          sportType={SPORT_TYPES.CRICKET}
+          tournamentId={tournamentId}
+          tournamentStatus={tournamentStatus}
+          teamCount={teams.length}
+          fixtureCount={fixtureCount}
+          canManage={isAdmin}
+        />
+      </div>
       <div className="flex gap-2">
         <div
           className={cn(
