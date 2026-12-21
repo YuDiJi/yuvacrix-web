@@ -12,6 +12,10 @@ import {
   useRemoveAuctionTeamMutation,
 } from "@/store/api/auctionApi";
 import type { AuctionStateResponse } from "@/types/auction";
+import {
+  formatAuctionCurrency,
+  formatSportSummaryEntries,
+} from "@/lib/auction-format";
 import { PlayerPicker } from "./PlayerPicker";
 
 const COLOR_PRESETS = [
@@ -30,16 +34,6 @@ const READINESS_LABELS: Record<string, string> = {
   TEAM_PURSE_BELOW_MIN_SQUAD_COST:
     "One or more teams lack enough purse for minimum picks at base price.",
 };
-
-function formatCurrency(value: number): string {
-  return value.toLocaleString("en-IN");
-}
-
-function formatSportSummary(summary: Record<string, unknown>): string[] {
-  return Object.entries(summary)
-    .filter(([, v]) => v !== null && v !== undefined && v !== "")
-    .map(([k, v]) => `${k.replace(/([A-Z])/g, " $1").trim()}: ${String(v)}`);
-}
 
 export interface AuctionSetupWorkspaceProps {
   state: AuctionStateResponse;
@@ -179,9 +173,9 @@ export function AuctionSetupWorkspace({
               {auction.title}
             </h1>
             <p className="text-xs text-(--color-text-secondary)">
-              Purse {formatCurrency(auction.config.startingPurse)} ·{" "}
+              Purse {formatAuctionCurrency(auction.config.startingPurse)} ·{" "}
               {auction.config.minAuctionPlayers}–{auction.config.maxAuctionPlayers} picks/team · Base{" "}
-              {formatCurrency(auction.config.defaultBasePrice)}
+              {formatAuctionCurrency(auction.config.defaultBasePrice)}
             </p>
           </div>
 
@@ -346,7 +340,7 @@ export function AuctionSetupWorkspace({
                       </h3>
                       <p className="text-xs text-(--color-text-secondary)">
                         {team.boughtCount} of {auction.config.minAuctionPlayers} picks · Max Bid{" "}
-                        {formatCurrency(team.maxBid)}
+                        {formatAuctionCurrency(team.maxBid)}
                       </p>
                     </div>
                   </div>
@@ -430,7 +424,7 @@ export function AuctionSetupWorkspace({
 
           <div className="space-y-2">
             {players.map((player) => {
-              const summaryChips = formatSportSummary(
+              const summaryChips = formatSportSummaryEntries(
                 player.sportSummarySnapshot,
               );
               return (
@@ -444,7 +438,7 @@ export function AuctionSetupWorkspace({
                         {player.playerNameSnapshot}
                       </span>
                       <span className="rounded-full bg-(--color-bg-base) px-2 py-0.5 text-[11px] font-semibold text-(--color-text-secondary)">
-                        Base {formatCurrency(player.basePrice)}
+                        Base {formatAuctionCurrency(player.basePrice)}
                       </span>
                       {summaryChips.map((chip) => (
                         <span

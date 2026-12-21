@@ -2,8 +2,9 @@
 
 import React from "react";
 import { useParams, useRouter } from "next/navigation";
-import { AlertCircle, Tv } from "lucide-react";
+import { AlertCircle } from "lucide-react";
 
+import { AuctionLiveConsole } from "@/components/auction/AuctionLiveConsole";
 import { AuctionSetupWorkspace } from "@/components/auction/AuctionSetupWorkspace";
 import { useGetAuctionStateQuery } from "@/store/api/auctionApi";
 import { selectUser } from "@/store/auth/authSelectors";
@@ -61,30 +62,28 @@ export default function AuctionConsolePage() {
     );
   }
 
-  return (
-    <div className="mx-auto max-w-4xl space-y-4 p-4">
-      <div className="rounded-2xl border border-(--color-bg-border) bg-(--color-bg-card) p-6 shadow-(--shadow-card)">
-        <span className="inline-block rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-bold uppercase text-emerald-700">
-          {data.auction.sportType} · {data.auction.status}
-        </span>
-        <h1 className="mt-2 text-xl font-black text-(--color-text-primary)">
-          {data.auction.title}
-        </h1>
-        <p className="mt-1 text-xs text-(--color-text-secondary)">
-          {data.teams.length} teams · {data.players.length} players in auction pool.
-        </p>
-
-        <div className="mt-4 flex flex-wrap gap-2">
+  if (data.auction.status === AUCTION_STATUSES.CANCELLED) {
+    return (
+      <div className="flex min-h-[60vh] items-center justify-center p-4">
+        <div className="max-w-sm rounded-2xl border border-(--color-bg-border) bg-(--color-bg-card) p-6 text-center shadow-(--shadow-card)">
+          <AlertCircle className="mx-auto mb-3 text-(--color-text-muted)" />
+          <h2 className="text-base font-bold text-(--color-text-primary)">
+            Auction Cancelled
+          </h2>
+          <p className="mt-1 text-xs text-(--color-text-secondary)">
+            {data.auction.title} was cancelled before completion.
+          </p>
           <button
             type="button"
-            onClick={() => router.push(`/auctions/${data.auction.id}/screen`)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-(--color-navy) px-4 py-2 text-xs font-bold text-white"
+            onClick={() => router.back()}
+            className="mt-4 rounded-xl bg-(--color-brand) px-4 py-2 text-xs font-bold text-white"
           >
-            <Tv size={14} />
-            Open Big Screen
+            Go Back
           </button>
         </div>
       </div>
-    </div>
-  );
+    );
+  }
+
+  return <AuctionLiveConsole state={data} />;
 }
