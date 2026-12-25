@@ -191,7 +191,13 @@ export default function TournamentDetailsPage() {
 
           {activeTab === "Matches" && <Matches isAdmin={tournament.isAdmin} playoffsGenerated={playoffSuccess} />}
 
-          {activeTab === "Teams" && <Teams isAdmin={tournament.isAdmin} />}
+          {activeTab === "Teams" && (
+            <Teams
+              isAdmin={tournament.isAdmin}
+              tournamentStatus={tournament.status}
+              fixtureCount={tournament.counters?.fixtureCount ?? 0}
+            />
+          )}
 
           {activeTab === "Rounds & Groups" && <RoundsGroups />}
 
