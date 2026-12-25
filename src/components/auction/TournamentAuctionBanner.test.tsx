@@ -30,9 +30,9 @@ describe("TournamentAuctionBanner", () => {
 
   it("lets organizer create an auction on an eligible DRAFT tournament with 0 teams and 0 fixtures", async () => {
     useGetAuctionByTournamentQueryMock.mockReturnValue({
-      data: undefined,
+      data: null,
       isLoading: false,
-      error: { status: 404 },
+      error: null,
     });
     createAuctionMock.mockReturnValue({
       unwrap: async () => ({ id: "auc-new-1" }),

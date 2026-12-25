@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { Search, UserPlus } from "lucide-react";
 
+import { getApiErrorMessage } from "@/lib/auction-format";
 import {
   useCreatePlayerMutation,
   useLazySearchPlayerMobileQuery,
@@ -30,7 +31,9 @@ export function PlayerPicker({
 }: PlayerPickerProps) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Player[]>([]);
+  const [hasSearched, setHasSearched] = useState(false);
   const [newPlayerName, setNewPlayerName] = useState("");
+  const [newPlayerMobile, setNewPlayerMobile] = useState("");
   const [showCreate, setShowCreate] = useState(false);
   const [error, setError] = useState("");
 
@@ -46,6 +49,7 @@ export function PlayerPicker({
     const trimmed = query.trim();
     if (!trimmed) return;
     setError("");
+    setHasSearched(true);
 
     try {
       if (/^\d{10}$/.test(trimmed)) {
@@ -53,20 +57,27 @@ export function PlayerPicker({
         const found = res?.player ? [res.player] : [];
         setResults(found);
       } else {
-        const res = await searchPlayers({ q: trimmed, limit: 10 }).unwrap();
-        const list = res?.players ?? res?.data ?? [];
+        const res = await searchPlayers({ q: trimmed }).unwrap();
+        const list = Array.isArray(res)
+          ? res
+          : (res?.players ?? res?.data ?? []);
         setResults(list);
       }
-    } catch {
+    } catch (err) {
       setResults([]);
-      setError("Could not search players.");
+      setError(getApiErrorMessage(err, "Could not search players."));
     }
   }
 
   async function handleQuickCreate() {
     const fullName = newPlayerName.trim();
+    const claimMobile = newPlayerMobile.trim();
     if (fullName.length < 2) {
       setError("Player name must be at least 2 characters.");
+      return;
+    }
+    if (claimMobile && !/^\d{10}$/.test(claimMobile)) {
+      setError("Optional mobile must be 10 digits.");
       return;
     }
     setError("");
@@ -77,15 +88,22 @@ export function PlayerPicker({
         createdSource: "TOURNAMENT_REGISTRATION",
         createdByActorType: "USER",
         createdByActorId: actorUserId,
+        ...(claimMobile ? { claimMobile } : {}),
       }).unwrap();
-      if (res?.player?.id) {
-        onSelect({ id: res.player.id, fullName: res.player.fullName });
+      const created =
+        (res as { player?: Player } | undefined)?.player ?? (res as Player);
+      if (created?.id) {
+        onSelect({ id: created.id, fullName: created.fullName });
         setNewPlayerName("");
+        setNewPlayerMobile("");
         setShowCreate(false);
         setResults([]);
+        setHasSearched(false);
+      } else {
+        setError("Player was created without an ID.");
       }
-    } catch {
-      setError("Could not create guest player.");
+    } catch (err) {
+      setError(getApiErrorMessage(err, "Could not create guest player."));
     }
   }
 
@@ -160,14 +178,27 @@ export function PlayerPicker({
         </div>
       )}
 
+      {hasSearched && results.length === 0 && !isSearching && !error && (
+        <p className="text-xs text-(--color-text-muted)">
+          No matching players found. Click Guest to add a new player.
+        </p>
+      )}
+
       {showCreate && (
-        <div className="flex gap-2 rounded-xl border border-(--color-bg-border) bg-(--color-bg-base) p-2">
+        <div className="flex flex-wrap gap-2 rounded-xl border border-(--color-bg-border) bg-(--color-bg-base) p-2">
           <input
             type="text"
             value={newPlayerName}
             onChange={(e) => setNewPlayerName(e.target.value)}
             placeholder="Guest player full name"
-            className="flex-1 bg-transparent px-2 text-sm text-(--color-text-primary) outline-none"
+            className="min-w-[160px] flex-1 bg-transparent px-2 text-sm text-(--color-text-primary) outline-none"
+          />
+          <input
+            type="text"
+            value={newPlayerMobile}
+            onChange={(e) => setNewPlayerMobile(e.target.value)}
+            placeholder="Mobile (optional)"
+            className="w-36 rounded-lg border border-(--color-bg-border) bg-(--color-bg-card) px-2 py-1 text-xs text-(--color-text-primary) outline-none"
           />
           <button
             type="button"

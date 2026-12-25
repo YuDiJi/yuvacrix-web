@@ -144,6 +144,11 @@ describe("AuctionSetupWorkspace", () => {
     expect(screen.getByText(/450,000|4,50,000/)).toBeTruthy();
     expect(screen.getByText(/at least 2 teams/i)).toBeTruthy();
 
+    const playersTab = screen.getByRole("button", {
+      name: /players/i,
+    }) as HTMLButtonElement;
+    expect(playersTab.disabled).toBe(true);
+
     const goLiveBtn = screen.getByRole("button", {
       name: /go live/i,
     }) as HTMLButtonElement;

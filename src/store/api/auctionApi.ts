@@ -27,12 +27,20 @@ export const auctionApi = baseApi.injectEndpoints({
     }),
 
     getAuctionByTournament: builder.query<
-      Auction,
+      Auction | null,
       { sportType: SportType; tournamentId: string }
     >({
       query: ({ sportType, tournamentId }) => ({
         url: `/auctions/by-tournament/${sportType}/${tournamentId}`,
       }),
+      transformResponse: (
+        response: Auction | { auction: Auction | null } | null,
+      ): Auction | null => {
+        if (response && typeof response === "object" && "auction" in response) {
+          return response.auction;
+        }
+        return response;
+      },
       providesTags: ["Auction"],
     }),
 

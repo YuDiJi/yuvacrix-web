@@ -52,10 +52,12 @@ export default function AuctionConsolePage() {
   }
 
   if (data.auction.status === AUCTION_STATUSES.DRAFT) {
+    const actorUserId =
+      user?.id ?? (user as { userId?: string } | null)?.userId;
     return (
       <AuctionSetupWorkspace
         state={data}
-        actorUserId={user?.id}
+        actorUserId={actorUserId}
         onGoLiveSuccess={() => void refetch()}
         onCancelSuccess={() => router.back()}
       />

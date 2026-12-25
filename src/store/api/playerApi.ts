@@ -36,12 +36,12 @@ export const playerApi = baseApi.injectEndpoints({
     }),
 
     searchPlayers: builder.query<
-      { success?: boolean; players?: Player[]; data?: Player[] },
-      { q: string; limit?: number }
+      Player[] | { success?: boolean; players?: Player[]; data?: Player[] },
+      { q: string }
     >({
-      query: ({ q, limit = 10 }) => ({
+      query: ({ q }) => ({
         url: "/players/search",
-        params: { q, limit },
+        params: { query: q },
       }),
     }),
   }),

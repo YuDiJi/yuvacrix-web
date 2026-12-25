@@ -1,7 +1,15 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { CheckCircle2, Play, Trash2, Users, AlertTriangle } from "lucide-react";
+import {
+  CheckCircle2,
+  Play,
+  Trash2,
+  Users,
+  AlertTriangle,
+  ArrowRight,
+  Lock,
+} from "lucide-react";
 
 import {
   useAddAuctionPlayerMutation,
@@ -15,6 +23,7 @@ import type { AuctionStateResponse } from "@/types/auction";
 import {
   formatAuctionCurrency,
   formatSportSummaryEntries,
+  getApiErrorMessage,
 } from "@/lib/auction-format";
 import { PlayerPicker } from "./PlayerPicker";
 
@@ -55,6 +64,9 @@ export function AuctionSetupWorkspace({
   // Team form state
   const [teamName, setTeamName] = useState("");
   const [shortName, setShortName] = useState("");
+  const [startingPurse, setStartingPurse] = useState(
+    auction.config.startingPurse,
+  );
   const [primaryColor, setPrimaryColor] = useState(COLOR_PRESETS[0]);
   const [selectedCaptain, setSelectedCaptain] = useState<{
     id: string;
@@ -69,6 +81,9 @@ export function AuctionSetupWorkspace({
   const [basePrice, setBasePrice] = useState(auction.config.defaultBasePrice);
   const [category, setCategory] = useState("");
   const [badge, setBadge] = useState("");
+  const [jerseyName, setJerseyName] = useState("");
+  const [jerseyNumber, setJerseyNumber] = useState("");
+  const [tshirtSize, setTshirtSize] = useState("");
 
   const [addTeam, { isLoading: isAddingTeam }] = useAddAuctionTeamMutation();
   const [removeTeam] = useRemoveAuctionTeamMutation();
@@ -78,6 +93,12 @@ export function AuctionSetupWorkspace({
   const [goLive, { isLoading: isGoingLive }] = useGoLiveAuctionMutation();
   const [cancelAuction, { isLoading: isCancelling }] =
     useCancelAuctionMutation();
+
+  const playersUnlocked = teams.length >= 2 || readiness.ready;
+  const minPlayersNeeded = teams.length * auction.config.minAuctionPlayers;
+  const budgetsValid =
+    teams.length > 0 &&
+    !readiness.reasons.includes("TEAM_PURSE_BELOW_MIN_SQUAD_COST");
 
   const excludedCaptainIds = useMemo(
     () => new Set(players.map((p) => p.playerId)),
@@ -104,13 +125,22 @@ export function AuctionSetupWorkspace({
           shortName: shortName.trim() || undefined,
           primaryColor,
           captainPlayerId: selectedCaptain.id,
+          ...(startingPurse !== auction.config.startingPurse
+            ? { startingPurse }
+            : {}),
         },
       }).unwrap();
       setTeamName("");
       setShortName("");
+      setStartingPurse(auction.config.startingPurse);
       setSelectedCaptain(null);
-    } catch {
-      setErrorMessage("Could not add team. Ensure name and captain are unique.");
+    } catch (err) {
+      setErrorMessage(
+        getApiErrorMessage(
+          err,
+          "Could not add team. Ensure team name and captain are unique.",
+        ),
+      );
     }
   }
 
@@ -121,6 +151,7 @@ export function AuctionSetupWorkspace({
       return;
     }
     setErrorMessage("");
+    const parsedJersey = jerseyNumber.trim() ? Number(jerseyNumber) : undefined;
     try {
       await addPlayer({
         auctionId: auction.id,
@@ -129,14 +160,22 @@ export function AuctionSetupWorkspace({
           basePrice,
           category: category.trim() || undefined,
           badge: badge.trim() || undefined,
+          jerseyName: jerseyName.trim() || undefined,
+          jerseyNumber: Number.isFinite(parsedJersey) ? parsedJersey : undefined,
+          tshirtSize: tshirtSize || undefined,
         },
       }).unwrap();
       setSelectedPoolPlayer(null);
       setCategory("");
       setBadge("");
+      setJerseyName("");
+      setJerseyNumber("");
+      setTshirtSize("");
       setBasePrice(auction.config.defaultBasePrice);
-    } catch {
-      setErrorMessage("Could not add player to pool.");
+    } catch (err) {
+      setErrorMessage(
+        getApiErrorMessage(err, "Could not add player to pool."),
+      );
     }
   }
 
@@ -145,8 +184,10 @@ export function AuctionSetupWorkspace({
     try {
       await goLive(auction.id).unwrap();
       onGoLiveSuccess?.();
-    } catch {
-      setErrorMessage("Auction failed readiness checks.");
+    } catch (err) {
+      setErrorMessage(
+        getApiErrorMessage(err, "Auction failed readiness checks."),
+      );
     }
   }
 
@@ -155,8 +196,8 @@ export function AuctionSetupWorkspace({
     try {
       await cancelAuction(auction.id).unwrap();
       onCancelSuccess?.();
-    } catch {
-      setErrorMessage("Unable to cancel auction.");
+    } catch (err) {
+      setErrorMessage(getApiErrorMessage(err, "Unable to cancel auction."));
     }
   }
 
@@ -200,7 +241,47 @@ export function AuctionSetupWorkspace({
           </div>
         </div>
 
-        <div className="mt-3 border-t border-(--color-bg-border) pt-3">
+        <div className="mt-3 space-y-2 border-t border-(--color-bg-border) pt-3">
+          <div className="flex flex-wrap items-center gap-3 text-xs font-semibold">
+            <span className="text-(--color-text-secondary)">
+              Get ready to go live:
+            </span>
+            <span
+              className={
+                teams.length >= 2
+                  ? "inline-flex items-center gap-1 text-emerald-700"
+                  : "text-(--color-text-muted)"
+              }
+            >
+              <CheckCircle2 size={13} />
+              Teams ({teams.length})
+            </span>
+            <span
+              className={
+                playersUnlocked && players.length >= minPlayersNeeded
+                  ? "inline-flex items-center gap-1 text-emerald-700"
+                  : "text-(--color-text-muted)"
+              }
+            >
+              <CheckCircle2 size={13} />
+              Players ({players.length})
+            </span>
+            <span
+              className={
+                budgetsValid
+                  ? "inline-flex items-center gap-1 text-emerald-700"
+                  : "text-(--color-text-muted)"
+              }
+            >
+              <CheckCircle2 size={13} />
+              Budgets
+            </span>
+            <span className="inline-flex items-center gap-1 text-emerald-700">
+              <CheckCircle2 size={13} />
+              Rules
+            </span>
+          </div>
+
           {readiness.ready ? (
             <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
               <CheckCircle2 size={14} />
@@ -225,8 +306,8 @@ export function AuctionSetupWorkspace({
         </div>
       )}
 
-      {/* Setup Tabs */}
-      <div className="flex gap-2">
+      {/* Guided Stepper Tabs */}
+      <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
           onClick={() => setActiveTab("teams")}
@@ -236,18 +317,20 @@ export function AuctionSetupWorkspace({
               : "border border-(--color-bg-border) bg-(--color-bg-card) text-(--color-text-secondary)"
           }`}
         >
-          Teams &amp; Captains ({teams.length})
+          1. Teams &amp; Captains ({teams.length})
         </button>
         <button
           type="button"
+          disabled={!playersUnlocked}
           onClick={() => setActiveTab("players")}
-          className={`rounded-xl px-4 py-2 text-xs font-bold ${
+          className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-50 ${
             activeTab === "players"
               ? "bg-(--color-navy) text-white"
               : "border border-(--color-bg-border) bg-(--color-bg-card) text-(--color-text-secondary)"
           }`}
         >
-          Players ({players.length})
+          {!playersUnlocked && <Lock size={12} />}
+          2. Players ({players.length})
         </button>
       </div>
 
@@ -258,9 +341,12 @@ export function AuctionSetupWorkspace({
             className="space-y-3 rounded-2xl border border-(--color-bg-border) bg-(--color-bg-card) p-4 shadow-(--shadow-card)"
           >
             <h2 className="text-sm font-bold text-(--color-text-primary)">
-              Add Team &amp; Captain
+              Step 1 · Add Team &amp; Captain
             </h2>
-            <div className="grid gap-3 sm:grid-cols-2">
+            <p className="text-xs text-(--color-text-secondary)">
+              Add at least 2 captains and teams first. Captains start on each squad at 0 cost and sit outside the auction pick pool.
+            </p>
+            <div className="grid gap-3 sm:grid-cols-3">
               <input
                 type="text"
                 required
@@ -275,6 +361,15 @@ export function AuctionSetupWorkspace({
                 onChange={(e) => setShortName(e.target.value)}
                 placeholder="Short name (e.g. ALP)"
                 maxLength={20}
+                className="rounded-xl border border-(--color-bg-border) bg-(--color-bg-base) px-3 py-2 text-sm text-(--color-text-primary)"
+              />
+              <input
+                type="number"
+                min={0}
+                value={startingPurse}
+                onChange={(e) => setStartingPurse(Number(e.target.value))}
+                placeholder="Starting balance"
+                aria-label="Starting Balance"
                 className="rounded-xl border border-(--color-bg-border) bg-(--color-bg-base) px-3 py-2 text-sm text-(--color-text-primary)"
               />
             </div>
@@ -339,8 +434,11 @@ export function AuctionSetupWorkspace({
                         {team.name}
                       </h3>
                       <p className="text-xs text-(--color-text-secondary)">
-                        {team.boughtCount} of {auction.config.minAuctionPlayers} picks · Max Bid{" "}
+                        Purse {formatAuctionCurrency(team.remainingPurse)} · Max Bid{" "}
                         {formatAuctionCurrency(team.maxBid)}
+                      </p>
+                      <p className="text-[11px] text-(--color-text-muted)">
+                        {team.boughtCount} of {auction.config.minAuctionPlayers} picks (+1 Captain)
                       </p>
                     </div>
                   </div>
@@ -361,6 +459,22 @@ export function AuctionSetupWorkspace({
               </div>
             ))}
           </div>
+
+          {playersUnlocked && (
+            <div className="flex items-center justify-between gap-3 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4">
+              <p className="text-xs font-semibold text-emerald-800">
+                Captains &amp; teams added ({teams.length}). Once all captains are finalized, continue to add the player pool.
+              </p>
+              <button
+                type="button"
+                onClick={() => setActiveTab("players")}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-(--color-navy) px-4 py-2 text-xs font-bold text-white"
+              >
+                Continue to Step 2
+                <ArrowRight size={14} />
+              </button>
+            </div>
+          )}
         </div>
       ) : (
         <div className="space-y-4">
@@ -369,7 +483,7 @@ export function AuctionSetupWorkspace({
             className="space-y-3 rounded-2xl border border-(--color-bg-border) bg-(--color-bg-card) p-4 shadow-(--shadow-card)"
           >
             <h2 className="text-sm font-bold text-(--color-text-primary)">
-              Add Player to Pool
+              Step 2 · Add Player to Auction Pool
             </h2>
 
             <PlayerPicker
@@ -410,6 +524,44 @@ export function AuctionSetupWorkspace({
                   placeholder="STAR"
                   className="mt-1 w-full rounded-xl border border-(--color-bg-border) bg-(--color-bg-base) px-3 py-2 text-sm text-(--color-text-primary)"
                 />
+              </label>
+              <label className="text-xs font-semibold text-(--color-text-secondary)">
+                Jersey Name (optional)
+                <input
+                  type="text"
+                  value={jerseyName}
+                  onChange={(e) => setJerseyName(e.target.value)}
+                  placeholder="e.g. SHAH"
+                  maxLength={20}
+                  className="mt-1 w-full rounded-xl border border-(--color-bg-border) bg-(--color-bg-base) px-3 py-2 text-sm text-(--color-text-primary)"
+                />
+              </label>
+              <label className="text-xs font-semibold text-(--color-text-secondary)">
+                Jersey # (optional)
+                <input
+                  type="number"
+                  min={0}
+                  max={999}
+                  value={jerseyNumber}
+                  onChange={(e) => setJerseyNumber(e.target.value)}
+                  placeholder="e.g. 18"
+                  className="mt-1 w-full rounded-xl border border-(--color-bg-border) bg-(--color-bg-base) px-3 py-2 text-sm text-(--color-text-primary)"
+                />
+              </label>
+              <label className="text-xs font-semibold text-(--color-text-secondary)">
+                T-shirt Size (optional)
+                <select
+                  value={tshirtSize}
+                  onChange={(e) => setTshirtSize(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-(--color-bg-border) bg-(--color-bg-base) px-3 py-2 text-sm text-(--color-text-primary)"
+                >
+                  <option value="">Not set</option>
+                  <option value="S">S</option>
+                  <option value="M">M</option>
+                  <option value="L">L</option>
+                  <option value="XL">XL</option>
+                  <option value="XXL">XXL</option>
+                </select>
               </label>
             </div>
 

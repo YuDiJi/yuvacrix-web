@@ -60,7 +60,7 @@ describe("YC-0002 auctionApi contracts", () => {
   it("queries GET /auctions/by-tournament/:sportType/:tournamentId for both Cricket and Volleyball", async () => {
     const fetchMock = vi.fn(
       async (_input: RequestInfo | URL, _init?: RequestInit) =>
-        jsonResponse({ id: "auc-vb", sportType: "VOLLEYBALL" }),
+        jsonResponse({ auction: { id: "auc-vb", sportType: "VOLLEYBALL" } }),
     );
     vi.stubGlobal("fetch", fetchMock);
     const { auctionApi, store } = await loadAuctionApi();
@@ -68,7 +68,7 @@ describe("YC-0002 auctionApi contracts", () => {
     const endpoints = auctionApi.endpoints as Record<string, any>;
     expect(endpoints.getAuctionByTournament).toBeDefined();
 
-    await store
+    const found = await store
       .dispatch(
         endpoints.getAuctionByTournament.initiate({
           sportType: SPORT_TYPES.VOLLEYBALL,
@@ -77,11 +77,23 @@ describe("YC-0002 auctionApi contracts", () => {
       )
       .unwrap();
 
+    expect(found).toEqual({ id: "auc-vb", sportType: "VOLLEYBALL" });
     const req = fetchMock.mock.calls[0][0] as Request;
     expect(req.url).toBe(
       "https://api.example.test/api/v1/auctions/by-tournament/VOLLEYBALL/tour-vb-1",
     );
     expect(req.method).toBe("GET");
+
+    fetchMock.mockResolvedValueOnce(jsonResponse({ auction: null }));
+    const empty = await store
+      .dispatch(
+        endpoints.getAuctionByTournament.initiate({
+          sportType: SPORT_TYPES.CRICKET,
+          tournamentId: "tour-cr-empty",
+        }),
+      )
+      .unwrap();
+    expect(empty).toBeNull();
   });
 
   it("dispatches setup, live bid, and finalize mutations to canonical endpoints", async () => {
