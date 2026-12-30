@@ -12,10 +12,16 @@ const removePlayerMock = vi.fn();
 const goLiveMock = vi.fn();
 const cancelMock = vi.fn();
 
+const updatePlayerMock = vi.fn();
+
 vi.mock("@/store/api/auctionApi", () => ({
   useAddAuctionTeamMutation: () => [addTeamMock, { isLoading: false }],
   useRemoveAuctionTeamMutation: () => [removeTeamMock, { isLoading: false }],
   useAddAuctionPlayerMutation: () => [addPlayerMock, { isLoading: false }],
+  useUpdateAuctionPlayerMutation: () => [
+    updatePlayerMock,
+    { isLoading: false },
+  ],
   useRemoveAuctionPlayerMutation: () => [
     removePlayerMock,
     { isLoading: false },

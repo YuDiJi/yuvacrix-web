@@ -15,6 +15,7 @@ const placeBidMock = vi.fn();
 const sellLotMock = vi.fn();
 const markUnsoldMock = vi.fn();
 const parkLotMock = vi.fn();
+const putBackMock = vi.fn();
 const undoLastSaleMock = vi.fn();
 const reopenUnsoldMock = vi.fn();
 const pauseMock = vi.fn();
@@ -46,6 +47,7 @@ vi.mock("@/store/api/auctionApi", () => ({
     { isLoading: false },
   ],
   useParkAuctionPlayerMutation: () => [parkLotMock, { isLoading: false }],
+  usePutBackAuctionPlayerMutation: () => [putBackMock, { isLoading: false }],
   useUndoLastAuctionSaleMutation: () => [
     undoLastSaleMock,
     { isLoading: false },

@@ -34,6 +34,14 @@ const ERROR_MESSAGES: Record<string, string> = {
   NO_SALE_TO_UNDO: "No completed sale is available to undo.",
 };
 
+export function getApiErrorStatus(error: unknown): number | undefined {
+  if (error && typeof error === "object" && "status" in error) {
+    const s = (error as { status?: unknown }).status;
+    return typeof s === "number" ? s : undefined;
+  }
+  return undefined;
+}
+
 export function getApiErrorMessage(error: unknown, fallback: string): string {
   if (
     error &&

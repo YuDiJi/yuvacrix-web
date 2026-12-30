@@ -1,15 +1,22 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   CheckCircle2,
+  Clock,
+  Coffee,
+  Dices,
   FastForward,
   Gavel,
+  History,
+  Minus,
   Pause,
   Play,
+  Plus,
   RotateCcw,
-  Shuffle,
+  Search,
+  Share2,
   SkipForward,
   Tv,
   Undo2,
@@ -31,6 +38,7 @@ import {
   useParkAuctionPlayerMutation,
   usePauseAuctionMutation,
   usePlaceAuctionBidMutation,
+  usePutBackAuctionPlayerMutation,
   useReopenUnsoldAuctionPlayersMutation,
   useResumeAuctionMutation,
   useSellAuctionLotMutation,
@@ -41,11 +49,13 @@ import {
   AUCTION_PLAYER_STATUSES,
   AUCTION_SCREEN_SCENES,
   AUCTION_STATUSES,
+  type AuctionActivityItem,
   type AuctionPlayerStatus,
   type AuctionScreenPayload,
   type AuctionScreenScene,
   type AuctionStateResponse,
 } from "@/types/auction";
+import { AuctionRandomizerOverlay } from "./AuctionRandomizerOverlay";
 
 const SCENE_OPTIONS: Array<{ id: AuctionScreenScene; label: string }> = [
   { id: AUCTION_SCREEN_SCENES.AUTO, label: "Auto" },
@@ -69,22 +79,68 @@ export interface AuctionLiveConsoleProps {
   initialSnapshot?: AuctionScreenPayload;
 }
 
-function buildFallbackSnapshot(state: AuctionStateResponse): AuctionScreenPayload {
+function formatCountdown(pauseEndsAt: string | null, nowMs: number): string {
+  if (!pauseEndsAt) return "";
+  const diffSec = Math.max(
+    0,
+    Math.floor((new Date(pauseEndsAt).getTime() - nowMs) / 1000),
+  );
+  const mins = Math.floor(diffSec / 60);
+  const secs = diffSec % 60;
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
+
+function formatActivityText(item: AuctionActivityItem): string {
+  switch (item.actionType) {
+    case "PUT_UP":
+      return `put up ${item.playerName}`;
+    case "BID":
+      return `${item.teamName ?? "Team"} bid ${formatAuctionCurrency(item.amount)} on ${item.playerName}`;
+    case "SALE":
+      return `sold ${item.playerName} to ${item.teamName ?? "Team"} for ${formatAuctionCurrency(item.amount)}`;
+    case "UNDO":
+      return `reversed sale of ${item.playerName} — refunded ${item.teamName ?? "Team"} ${formatAuctionCurrency(item.amount)}`;
+    case "UNSOLD":
+      return `passed on ${item.playerName}`;
+    case "PARK":
+      return `parked ${item.playerName}`;
+    case "PUT_BACK":
+      return `put ${item.playerName} back in the pool`;
+    default:
+      return `${item.actionType} · ${item.playerName}`;
+  }
+}
+
+function formatActivityTime(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleTimeString("en-IN", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function buildFallbackSnapshot(
+  state: AuctionStateResponse,
+): AuctionScreenPayload {
   const currentLotPlayer = state.auction.currentLot
-    ? state.players.find(
+    ? (state.players.find(
         (p) => p.id === state.auction.currentLot?.auctionPlayerId,
-      ) ?? null
+      ) ?? null)
     : null;
 
   return {
     auction: state.auction,
     currentLotPlayer,
     teams: state.teams,
+    players: state.players,
     topBuys: state.players
       .filter((p) => p.status === AUCTION_PLAYER_STATUSES.SOLD)
       .sort((a, b) => (b.soldPrice ?? 0) - (a.soldPrice ?? 0))
       .slice(0, 10),
     recentBids: [],
+    recentlySold: [],
+    recentActivity: [],
     poolSummary: {
       total: state.players.length,
       available: state.players.filter(
@@ -112,6 +168,7 @@ export function AuctionLiveConsole({
 }: AuctionLiveConsoleProps) {
   const router = useRouter();
   const auctionId = state.auction.id;
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   const { data: queriedSnapshot } = useGetAuctionScreenSnapshotQuery(auctionId);
   const { connectionState } = useAuctionStream(auctionId);
@@ -123,6 +180,7 @@ export function AuctionLiveConsole({
 
   const auction = snapshot.auction;
   const teams = snapshot.teams;
+  const allPlayers = snapshot.players ?? state.players;
   const currentLot = auction.currentLot;
   const currentLotPlayer = snapshot.currentLotPlayer;
   const defaultIncrement = auction.config.bidIncrements[0] ?? 10000;
@@ -135,9 +193,8 @@ export function AuctionLiveConsole({
   }, [currentLot, defaultIncrement, auction.config.defaultBasePrice]);
 
   const [bidAmount, setBidAmount] = useState<number>(suggestedBid);
-  const [autoNext, setAutoNext] = useState<boolean>(
-    currentLot?.autoNext ?? true,
-  );
+  const [autoNext, setAutoNext] = useState<boolean>(false);
+  const [randomizeMode, setRandomizeMode] = useState<boolean>(true);
   const [poolFilter, setPoolFilter] = useState<"ALL" | AuctionPlayerStatus>(
     "AVAILABLE",
   );
@@ -145,14 +202,37 @@ export function AuctionLiveConsole({
   const [allowShortSquads, setAllowShortSquads] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [statusNotice, setStatusNotice] = useState("");
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [activeDrawKey, setActiveDrawKey] = useState<string | null>(null);
+  const seenDrawKeyRef = useRef<string | null>(
+    auction.lastDraw?.drawnAt ?? null,
+  );
 
   useEffect(() => {
     setBidAmount(suggestedBid);
-  }, [
-    suggestedBid,
-    currentLot?.auctionPlayerId,
-    currentLot?.lotVersion,
-  ]);
+  }, [suggestedBid, currentLot?.auctionPlayerId, currentLot?.lotVersion]);
+
+  useEffect(() => {
+    if (
+      auction.status !== AUCTION_STATUSES.PAUSED ||
+      !auction.screenState.pauseEndsAt
+    ) {
+      return;
+    }
+    const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [auction.status, auction.screenState.pauseEndsAt]);
+
+  // Trigger animated reel when a RANDOM draw occurs
+  useEffect(() => {
+    const draw = auction.lastDraw;
+    if (!draw || draw.mode !== "RANDOM") return;
+    if (draw.drawnAt === seenDrawKeyRef.current) return;
+    seenDrawKeyRef.current = draw.drawnAt;
+    if (currentLotPlayer && currentLotPlayer.id === draw.auctionPlayerId) {
+      setActiveDrawKey(draw.drawnAt);
+    }
+  }, [auction.lastDraw, currentLotPlayer]);
 
   const [nextLot, { isLoading: isLoadingNext }] = useNextAuctionLotMutation();
   const [placeBid, { isLoading: isPlacingBid }] = usePlaceAuctionBidMutation();
@@ -160,6 +240,8 @@ export function AuctionLiveConsole({
   const [markUnsold, { isLoading: isMarkingUnsold }] =
     useMarkAuctionPlayerUnsoldMutation();
   const [parkLot, { isLoading: isParking }] = useParkAuctionPlayerMutation();
+  const [putBack, { isLoading: isPuttingBack }] =
+    usePutBackAuctionPlayerMutation();
   const [undoLastSale, { isLoading: isUndoing }] =
     useUndoLastAuctionSaleMutation();
   const [reopenUnsold, { isLoading: isReopening }] =
@@ -179,44 +261,220 @@ export function AuctionLiveConsole({
   const isPaused = auction.status === AUCTION_STATUSES.PAUSED;
   const isCompleted = auction.status === AUCTION_STATUSES.COMPLETED;
   const isBusy =
-    isPlacingBid || isSelling || isMarkingUnsold || isParking || isLoadingNext;
+    isPlacingBid ||
+    isSelling ||
+    isMarkingUnsold ||
+    isParking ||
+    isLoadingNext ||
+    isPuttingBack;
 
+  // Stepper floor: cannot decrement below base price (no bids) or current committed bid (team holds bid)
   const minValidBid = currentLot
+    ? currentLot.highestBidderTeamId
+      ? currentLot.currentBidAmount
+      : currentLotPlayer?.basePrice ?? currentLot.currentBidAmount
+    : 0;
+
+  const canPlaceBidAtLeast = currentLot
     ? currentLot.highestBidderTeamId
       ? currentLot.currentBidAmount + 1
       : currentLot.currentBidAmount
     : 0;
+
+  const isAmountRaisedWithoutTeam = Boolean(
+    currentLot &&
+      !currentLot.highestBidderTeamId &&
+      bidAmount > (currentLotPlayer?.basePrice ?? currentLot.currentBidAmount),
+  );
 
   const shortTeams = useMemo(
     () => teams.filter((team) => team.remainingMinSlots > 0),
     [teams],
   );
 
+  const unsoldPlayers = useMemo(
+    () =>
+      allPlayers.filter((p) => p.status === AUCTION_PLAYER_STATUSES.UNSOLD),
+    [allPlayers],
+  );
+
+  const parkedPlayers = useMemo(
+    () =>
+      allPlayers.filter((p) => p.status === AUCTION_PLAYER_STATUSES.PARKED),
+    [allPlayers],
+  );
+
+  const availablePlayers = useMemo(
+    () =>
+      allPlayers.filter((p) => p.status === AUCTION_PLAYER_STATUSES.AVAILABLE),
+    [allPlayers],
+  );
+
+  const recentlySold = useMemo(() => {
+    if (snapshot.recentlySold && snapshot.recentlySold.length > 0) {
+      return snapshot.recentlySold;
+    }
+    return allPlayers
+      .filter(
+        (p) => p.status === AUCTION_PLAYER_STATUSES.SOLD && p.soldPrice !== null,
+      )
+      .slice(-5)
+      .reverse()
+      .map((p, idx) => {
+        const buyer = p.soldToTeamId ? teamMap.get(p.soldToTeamId) : null;
+        return {
+          player: p,
+          teamName: buyer?.name ?? null,
+          teamColor: buyer?.primaryColor ?? null,
+          soldPrice: p.soldPrice ?? 0,
+          soldAt: p.updatedAt,
+          canUndo: idx === 0,
+        };
+      });
+  }, [snapshot.recentlySold, allPlayers, teamMap]);
+
   const filteredPool = useMemo(() => {
     const query = poolSearch.trim().toLowerCase();
-    return state.players.filter((player) => {
+    return allPlayers.filter((player) => {
       const matchesStatus =
         poolFilter === "ALL" || player.status === poolFilter;
       const matchesQuery =
         !query || player.playerNameSnapshot.toLowerCase().includes(query);
       return matchesStatus && matchesQuery;
     });
-  }, [state.players, poolFilter, poolSearch]);
+  }, [allPlayers, poolFilter, poolSearch]);
 
-  async function runAction(
-    fn: () => Promise<unknown>,
-    fallbackError: string,
-    notice?: string,
-  ) {
-    setErrorMessage("");
-    setStatusNotice("");
-    try {
-      await fn();
-      if (notice) setStatusNotice(notice);
-    } catch (err) {
-      setErrorMessage(getApiErrorMessage(err, fallbackError));
+  const runAction = useCallback(
+    async (
+      fn: () => Promise<unknown>,
+      fallbackError: string,
+      notice?: string,
+    ) => {
+      setErrorMessage("");
+      setStatusNotice("");
+      try {
+        await fn();
+        if (notice) setStatusNotice(notice);
+      } catch (err) {
+        setErrorMessage(getApiErrorMessage(err, fallbackError));
+      }
+    },
+    [],
+  );
+
+  const handleDecrementBid = useCallback(() => {
+    setBidAmount((prev) => Math.max(minValidBid, prev - defaultIncrement));
+  }, [minValidBid, defaultIncrement]);
+
+  const handleIncrementBid = useCallback(() => {
+    setBidAmount((prev) => prev + defaultIncrement);
+  }, [defaultIncrement]);
+
+  const handleShareSale = useCallback(
+    async (playerName: string, teamName: string | null, price: number) => {
+      const text = `${playerName} sold${teamName ? ` to ${teamName}` : ""} for ${formatAuctionCurrency(price)} in ${auction.title}!`;
+      try {
+        if (typeof navigator !== "undefined" && navigator.share) {
+          await navigator.share({ title: auction.title, text });
+        } else if (typeof navigator !== "undefined" && navigator.clipboard) {
+          await navigator.clipboard.writeText(text);
+          setStatusNotice("Copied sale update to clipboard.");
+        }
+      } catch {
+        // User cancelled share sheet
+      }
+    },
+    [auction.title],
+  );
+
+  // Laptop Keyboard Shortcuts: ↑/↓ bid, S sell, N next, R randomize, U undo, F find
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      const target = e.target as HTMLElement | null;
+      const isTyping =
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable);
+      if (isTyping || e.metaKey || e.ctrlKey || e.altKey) return;
+
+      const key = e.key.toLowerCase();
+      if (key === "f") {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+        return;
+      }
+      if (!isLive || isBusy) return;
+
+      if (e.key === "ArrowUp" && currentLot) {
+        e.preventDefault();
+        handleIncrementBid();
+      } else if (e.key === "ArrowDown" && currentLot) {
+        e.preventDefault();
+        handleDecrementBid();
+      } else if (key === "s" && currentLot?.highestBidderTeamId) {
+        e.preventDefault();
+        void runAction(
+          () =>
+            sellLot({
+              auctionId,
+              body: {
+                expectedLotVersion: currentLot.lotVersion,
+                ...(autoNext && randomizeMode ? { randomizeNext: true } : {}),
+              },
+            }).unwrap(),
+          "Could not complete sale.",
+          "Player sold.",
+        );
+      } else if (key === "n" && !currentLot && availablePlayers.length > 0) {
+        e.preventDefault();
+        void runAction(
+          () =>
+            nextLot({
+              auctionId,
+              body: { autoNext, drawMode: "SEQUENTIAL" },
+            }).unwrap(),
+          "No available players remaining.",
+        );
+      } else if (key === "r" && !currentLot && availablePlayers.length > 0) {
+        e.preventDefault();
+        void runAction(
+          () =>
+            nextLot({
+              auctionId,
+              body: { randomize: true, drawMode: "RANDOM", autoNext },
+            }).unwrap(),
+          "No available players remaining.",
+        );
+      } else if (key === "u" && !isCompleted) {
+        e.preventDefault();
+        void runAction(
+          () => undoLastSale(auctionId).unwrap(),
+          "Unable to undo last sale.",
+          "Reverted the last sale.",
+        );
+      }
     }
-  }
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [
+    isLive,
+    isBusy,
+    isCompleted,
+    currentLot,
+    availablePlayers.length,
+    auctionId,
+    autoNext,
+    randomizeMode,
+    handleIncrementBid,
+    handleDecrementBid,
+    runAction,
+    sellLot,
+    nextLot,
+    undoLastSale,
+  ]);
 
   const canFinalize =
     !isCompleted &&
@@ -224,11 +482,11 @@ export function AuctionLiveConsole({
     (shortTeams.length === 0 || allowShortSquads);
 
   return (
-    <div className="mx-auto max-w-6xl space-y-4 p-4">
+    <div className="mx-auto w-full max-w-[1440px] space-y-4 p-4 sm:p-5 lg:p-6">
       {/* Top Bar */}
       <div className="rounded-2xl border border-(--color-bg-border) bg-(--color-bg-card) p-4 shadow-(--shadow-card)">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-bold uppercase text-emerald-700">
                 {auction.sportType} · {auction.status}
@@ -237,7 +495,7 @@ export function AuctionLiveConsole({
                 Stream: {connectionState}
               </span>
             </div>
-            <h1 className="mt-1 text-xl font-black text-(--color-text-primary)">
+            <h1 className="mt-1 truncate text-xl font-black text-(--color-text-primary) sm:text-2xl">
               {auction.title}
             </h1>
             <p className="text-xs text-(--color-text-secondary)">
@@ -249,63 +507,59 @@ export function AuctionLiveConsole({
 
           <div className="flex flex-wrap items-center gap-2">
             {isLive && (
-              <>
-                <button
-                  type="button"
-                  disabled={isPausing}
-                  onClick={() =>
-                    void runAction(
-                      () =>
-                        pauseAuction({
-                          auctionId,
-                          body: { breakMinutes: 5 },
-                        }).unwrap(),
-                      "Unable to pause auction.",
-                      "Paused for a 5 minute break.",
-                    )
-                  }
-                  className="inline-flex items-center gap-1 rounded-xl border border-(--color-bg-border) px-3 py-2 text-xs font-bold text-(--color-text-primary)"
-                >
-                  <Pause size={13} />
-                  Pause 5m
-                </button>
-                <button
-                  type="button"
-                  disabled={isPausing}
-                  onClick={() =>
-                    void runAction(
-                      () =>
-                        pauseAuction({
-                          auctionId,
-                          body: { breakMinutes: 10 },
-                        }).unwrap(),
-                      "Unable to pause auction.",
-                      "Paused for a 10 minute break.",
-                    )
-                  }
-                  className="rounded-xl border border-(--color-bg-border) px-3 py-2 text-xs font-bold text-(--color-text-primary)"
-                >
-                  10m
-                </button>
-              </>
+              <div className="inline-flex flex-wrap items-center gap-1.5 rounded-xl border border-(--color-bg-border) bg-(--color-bg-base) px-2 py-1">
+                <span className="inline-flex items-center gap-1 px-1 text-[11px] font-semibold text-(--color-text-muted)">
+                  <Coffee size={13} />
+                  <span className="hidden sm:inline">Pause:</span>
+                </span>
+                {[5, 10, 15].map((mins) => (
+                  <button
+                    key={mins}
+                    type="button"
+                    disabled={isPausing}
+                    onClick={() =>
+                      void runAction(
+                        () =>
+                          pauseAuction({
+                            auctionId,
+                            body: { breakMinutes: mins },
+                          }).unwrap(),
+                        "Unable to pause auction.",
+                        `Paused for a ${mins} minute break.`,
+                      )
+                    }
+                    className="rounded-lg bg-(--color-bg-card) px-2.5 py-1 text-xs font-bold text-(--color-text-primary) hover:bg-(--color-navy) hover:text-white"
+                  >
+                    {mins}m
+                  </button>
+                ))}
+              </div>
             )}
 
             {isPaused && (
-              <button
-                type="button"
-                disabled={isResuming}
-                onClick={() =>
-                  void runAction(
-                    () => resumeAuction(auctionId).unwrap(),
-                    "Unable to resume auction.",
-                    "Auction resumed.",
-                  )
-                }
-                className="inline-flex items-center gap-1.5 rounded-xl bg-(--color-brand) px-3.5 py-2 text-xs font-bold text-white"
-              >
-                <Play size={13} />
-                Resume Auction
-              </button>
+              <div className="inline-flex flex-wrap items-center gap-2">
+                {auction.screenState.pauseEndsAt && (
+                  <span className="inline-flex items-center gap-1 rounded-xl bg-amber-100 px-3 py-2 font-mono text-xs font-black text-amber-800">
+                    <Clock size={13} />
+                    {formatCountdown(auction.screenState.pauseEndsAt, nowMs)}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  disabled={isResuming}
+                  onClick={() =>
+                    void runAction(
+                      () => resumeAuction(auctionId).unwrap(),
+                      "Unable to resume auction.",
+                      "Auction resumed.",
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-(--color-brand) px-3.5 py-2 text-xs font-bold text-white"
+                >
+                  <Play size={13} />
+                  Resume Auction
+                </button>
+              </div>
             )}
 
             {!isCompleted && (
@@ -319,7 +573,7 @@ export function AuctionLiveConsole({
                     "Reverted the last sale.",
                   )
                 }
-                className="inline-flex items-center gap-1.5 rounded-xl border border-(--color-bg-border) px-3 py-2 text-xs font-bold text-(--color-text-secondary)"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-(--color-bg-border) px-3 py-2 text-xs font-bold text-(--color-text-secondary) hover:bg-(--color-bg-base)"
               >
                 <Undo2 size={13} />
                 Undo Last Sale
@@ -341,7 +595,7 @@ export function AuctionLiveConsole({
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-(--color-bg-border) pt-3">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="mr-1 text-[11px] font-bold uppercase text-(--color-text-muted)">
-              Big Screen Scene:
+              Big Screen:
             </span>
             {SCENE_OPTIONS.map((sceneOpt) => {
               const active = auction.screenState.activeScene === sceneOpt.id;
@@ -435,6 +689,47 @@ export function AuctionLiveConsole({
             </label>
           </div>
         </div>
+
+        {/* Desktop Keyboard Shortcuts Hint */}
+        <div className="mt-2.5 hidden flex-wrap items-center gap-2 border-t border-(--color-bg-border) pt-2 text-[11px] text-(--color-text-muted) lg:flex">
+          <span className="font-bold uppercase">Shortcuts:</span>
+          <span>
+            <kbd className="rounded bg-(--color-bg-base) px-1.5 py-0.5 font-mono font-bold">
+              ↑/↓
+            </kbd>{" "}
+            bid
+          </span>
+          <span>
+            <kbd className="rounded bg-(--color-bg-base) px-1.5 py-0.5 font-mono font-bold">
+              S
+            </kbd>{" "}
+            sell
+          </span>
+          <span>
+            <kbd className="rounded bg-(--color-bg-base) px-1.5 py-0.5 font-mono font-bold">
+              N
+            </kbd>{" "}
+            next
+          </span>
+          <span>
+            <kbd className="rounded bg-(--color-bg-base) px-1.5 py-0.5 font-mono font-bold">
+              R
+            </kbd>{" "}
+            randomize
+          </span>
+          <span>
+            <kbd className="rounded bg-(--color-bg-base) px-1.5 py-0.5 font-mono font-bold">
+              U
+            </kbd>{" "}
+            undo last sale
+          </span>
+          <span>
+            <kbd className="rounded bg-(--color-bg-base) px-1.5 py-0.5 font-mono font-bold">
+              F
+            </kbd>{" "}
+            find player
+          </span>
+        </div>
       </div>
 
       {errorMessage && (
@@ -452,87 +747,140 @@ export function AuctionLiveConsole({
         </div>
       )}
 
-      {/* Main Console Grid */}
-      <div className="grid gap-4 lg:grid-cols-3">
-        {/* Left 2 Columns: Current Lot & Player Queue */}
-        <div className="space-y-4 lg:col-span-2">
-          {currentLot && currentLotPlayer ? (
-            <div className="rounded-2xl border border-(--color-bg-border) bg-(--color-bg-card) p-5 shadow-(--shadow-card)">
-              <div className="flex flex-wrap items-start justify-between gap-4">
-                <div>
-                  <span className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-(--color-brand)">
-                    <Gavel size={13} />
-                    Current Auction Player · Round {currentLotPlayer.roundNumber}
-                  </span>
-                  <h2 className="mt-1 text-2xl font-black text-(--color-text-primary)">
-                    {currentLotPlayer.playerNameSnapshot}
-                  </h2>
-                  <div className="mt-2 flex flex-wrap gap-1.5">
-                    <span className="rounded-full bg-(--color-bg-base) px-2.5 py-0.5 text-xs font-semibold text-(--color-text-secondary)">
-                      Base {formatAuctionCurrency(currentLotPlayer.basePrice)}
-                    </span>
-                    {currentLotPlayer.category && (
-                      <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
-                        {currentLotPlayer.category}
+      {/* Main Responsive 12-Col Grid */}
+      <div className="grid gap-4 lg:grid-cols-12 lg:items-start">
+        {/* Left 8 Columns: Active Lot / Randomizer, Queue, Unsold, Recently Sold */}
+        <div className="space-y-4 lg:col-span-8">
+          {activeDrawKey && currentLotPlayer ? (
+            <AuctionRandomizerOverlay
+              candidates={[...availablePlayers, currentLotPlayer]}
+              winner={currentLotPlayer}
+              triggerKey={activeDrawKey}
+              variant="light"
+              onComplete={() => setActiveDrawKey(null)}
+            />
+          ) : currentLot && currentLotPlayer ? (
+            <div className="rounded-2xl border border-(--color-bg-border) bg-(--color-bg-card) p-4 shadow-(--shadow-card) sm:p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-(--color-brand)">
+                  <Gavel size={13} />
+                  Current Auction Player · Round {currentLotPlayer.roundNumber}
+                </span>
+                <span className="rounded-full bg-(--color-bg-base) px-2.5 py-0.5 text-[11px] font-semibold text-(--color-text-secondary)">
+                  {snapshot.poolSummary.available} player(s) remaining
+                </span>
+              </div>
+
+              <div className="mt-3 grid gap-4 md:grid-cols-[1fr_minmax(280px,340px)] md:items-center">
+                {/* Player Info */}
+                <div className="flex items-start gap-3.5">
+                  <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-(--color-navy)/10 text-xl font-black text-(--color-navy) sm:h-20 sm:w-20 sm:text-2xl">
+                    {currentLotPlayer.playerNameSnapshot
+                      .slice(0, 2)
+                      .toUpperCase()}
+                  </div>
+                  <div className="min-w-0">
+                    <h2 className="text-2xl font-black text-(--color-text-primary) sm:text-3xl">
+                      {currentLotPlayer.playerNameSnapshot}
+                    </h2>
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      <span className="rounded-full bg-(--color-bg-base) px-2.5 py-0.5 text-xs font-semibold text-(--color-text-secondary)">
+                        Base {formatAuctionCurrency(currentLotPlayer.basePrice)}
                       </span>
-                    )}
-                    {currentLotPlayer.badge && (
-                      <span className="rounded-full bg-(--color-brand)/15 px-2.5 py-0.5 text-xs font-bold text-(--color-brand)">
-                        {currentLotPlayer.badge}
-                      </span>
-                    )}
-                    {formatSportSummaryEntries(
-                      currentLotPlayer.sportSummarySnapshot,
-                    ).map((chip) => (
-                      <span
-                        key={chip}
-                        className="rounded-full bg-(--color-navy)/10 px-2.5 py-0.5 text-xs font-semibold text-(--color-navy)"
-                      >
-                        {chip}
-                      </span>
-                    ))}
+                      {currentLotPlayer.category && (
+                        <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
+                          {currentLotPlayer.category}
+                        </span>
+                      )}
+                      {currentLotPlayer.badge && (
+                        <span className="rounded-full bg-(--color-brand)/15 px-2.5 py-0.5 text-xs font-bold text-(--color-brand)">
+                          {currentLotPlayer.badge}
+                        </span>
+                      )}
+                      {formatSportSummaryEntries(
+                        currentLotPlayer.sportSummarySnapshot,
+                      ).map((chip) => (
+                        <span
+                          key={chip}
+                          className="rounded-full bg-(--color-navy)/10 px-2.5 py-0.5 text-xs font-semibold text-(--color-navy)"
+                        >
+                          {chip}
+                        </span>
+                      ))}
+                    </div>
                   </div>
                 </div>
 
-                {/* Live Bid Display & Jump Controls */}
-                <div className="min-w-[240px] rounded-2xl border border-(--color-bg-border) bg-(--color-bg-base) p-3.5 text-center">
-                  <p className="text-[11px] font-bold uppercase text-(--color-text-muted)">
+                {/* Live Bid Box with - / Amount / + Stepper */}
+                <div className="rounded-2xl border border-(--color-bg-border) bg-(--color-bg-base) p-3.5 text-center">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-(--color-text-muted)">
                     Live Bid
                   </p>
-                  <p className="mt-0.5 text-3xl font-black text-(--color-text-primary)">
-                    {formatAuctionCurrency(currentLot.currentBidAmount)}
-                  </p>
-                  <p className="mt-1 text-xs font-semibold text-(--color-text-secondary)">
+
+                  <div className="mt-2 flex items-center justify-center gap-2">
+                    <button
+                      type="button"
+                      aria-label="Decrease bid amount"
+                      disabled={bidAmount <= minValidBid}
+                      onClick={handleDecrementBid}
+                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-(--color-bg-border) bg-(--color-bg-card) text-(--color-text-primary) transition hover:bg-(--color-navy) hover:text-white disabled:opacity-40"
+                    >
+                      <Minus size={18} />
+                    </button>
+
+                    <input
+                      type="number"
+                      aria-label="Next Bid Amount"
+                      min={minValidBid}
+                      value={bidAmount}
+                      onChange={(e) => {
+                        const val = Number(e.target.value);
+                        setBidAmount(Number.isFinite(val) ? val : minValidBid);
+                      }}
+                      className="h-11 w-full min-w-0 rounded-xl border border-(--color-bg-border) bg-(--color-bg-card) px-2 text-center text-2xl font-black tabular-nums text-(--color-brand) outline-none focus:border-(--color-brand)"
+                    />
+
+                    <button
+                      type="button"
+                      aria-label="Increase bid amount"
+                      onClick={handleIncrementBid}
+                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-(--color-bg-border) bg-(--color-bg-card) text-(--color-text-primary) transition hover:bg-(--color-navy) hover:text-white"
+                    >
+                      <Plus size={18} />
+                    </button>
+                  </div>
+
+                  <p className="mt-2 text-xs font-semibold text-(--color-text-secondary)">
                     {currentLot.highestBidderTeamId
-                      ? `${teamMap.get(currentLot.highestBidderTeamId)?.name ?? "Team"} holds the bid`
-                      : `No bids yet — opens at ${formatAuctionCurrency(currentLotPlayer.basePrice)}`}
+                      ? `${teamMap.get(currentLot.highestBidderTeamId)?.name ?? "Team"} holds the bid (${formatAuctionCurrency(currentLot.currentBidAmount)})`
+                      : isAmountRaisedWithoutTeam
+                        ? "Bid taken — no team named"
+                        : `No bids yet — opens at ${formatAuctionCurrency(currentLotPlayer.basePrice)}`}
                   </p>
 
-                  <div className="mt-3 flex flex-wrap justify-center gap-1.5">
+                  <div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5">
+                    <span className="text-[10px] font-bold uppercase text-(--color-text-muted)">
+                      Jump
+                    </span>
                     {auction.config.bidIncrements.map((inc) => (
                       <button
                         key={inc}
                         type="button"
                         onClick={() =>
-                          setBidAmount(currentLot.currentBidAmount + inc)
+                          setBidAmount((prev) =>
+                            Math.max(prev, currentLot.currentBidAmount) + inc,
+                          )
                         }
-                        className="rounded-lg border border-(--color-bg-border) bg-(--color-bg-card) px-2 py-1 text-xs font-bold text-(--color-text-primary)"
+                        className="rounded-lg border border-(--color-bg-border) bg-(--color-bg-card) px-2.5 py-1 text-xs font-bold tabular-nums text-(--color-text-primary) hover:border-(--color-brand)"
                       >
                         +{formatAuctionCurrency(inc)}
                       </button>
                     ))}
                   </div>
-
-                  <label className="mt-2.5 block text-left text-[11px] font-semibold text-(--color-text-muted)">
-                    Next Bid Amount
-                    <input
-                      type="number"
-                      min={minValidBid}
-                      value={bidAmount}
-                      onChange={(e) => setBidAmount(Number(e.target.value))}
-                      className="mt-1 w-full rounded-xl border border-(--color-bg-border) bg-(--color-bg-card) px-3 py-1.5 text-sm font-bold text-(--color-text-primary)"
-                    />
-                  </label>
+                  <p className="mt-1.5 text-[10px] text-(--color-text-muted)">
+                    base {formatAuctionCurrency(currentLotPlayer.basePrice)} · tap
+                    the amount to type it
+                  </p>
                 </div>
               </div>
 
@@ -555,7 +903,7 @@ export function AuctionLiveConsole({
                       isFull ||
                       exceedsMaxBid ||
                       sameHolderLowBid ||
-                      bidAmount < minValidBid ||
+                      bidAmount < canPlaceBidAtLeast ||
                       isBusy;
 
                     return (
@@ -582,24 +930,26 @@ export function AuctionLiveConsole({
                           borderColor: isHolder
                             ? team.primaryColor
                             : "var(--color-bg-border)",
+                          borderLeftWidth: "5px",
+                          borderLeftColor: team.primaryColor,
                           backgroundColor: isHolder
                             ? `${team.primaryColor}1A`
                             : "var(--color-bg-base)",
                         }}
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-sm font-black text-(--color-text-primary)">
+                          <span className="truncate text-sm font-black text-(--color-text-primary)">
                             {team.name}
                           </span>
-                          <span className="text-[11px] font-bold text-(--color-text-secondary)">
+                          <span className="shrink-0 text-[11px] font-bold text-(--color-text-secondary)">
                             {team.boughtCount}/{auction.config.maxAuctionPlayers}
                           </span>
                         </div>
-                        <p className="mt-1 text-xs font-semibold text-(--color-text-secondary)">
+                        <p className="mt-1 text-xs font-semibold tabular-nums text-(--color-text-secondary)">
                           {isFull
                             ? "Squad Full"
                             : isHolder
-                              ? `Holds bid · max ${formatAuctionCurrency(team.maxBid)}`
+                              ? `Holds bid · ${formatAuctionCurrency(currentLot.currentBidAmount)}`
                               : `max ${formatAuctionCurrency(team.maxBid)}`}
                         </p>
                       </button>
@@ -609,7 +959,7 @@ export function AuctionLiveConsole({
               </div>
 
               {/* Lot Action Buttons */}
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-(--color-bg-border) pt-4">
+              <div className="mt-4 flex flex-col gap-3 border-t border-(--color-bg-border) pt-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
@@ -621,7 +971,12 @@ export function AuctionLiveConsole({
                         () =>
                           sellLot({
                             auctionId,
-                            body: { expectedLotVersion: currentLot.lotVersion },
+                            body: {
+                              expectedLotVersion: currentLot.lotVersion,
+                              ...(autoNext && randomizeMode
+                                ? { randomizeNext: true }
+                                : {}),
+                            },
                           }).unwrap(),
                         "Could not complete sale.",
                         "Player sold.",
@@ -641,7 +996,12 @@ export function AuctionLiveConsole({
                         () =>
                           markUnsold({
                             auctionId,
-                            body: { expectedLotVersion: currentLot.lotVersion },
+                            body: {
+                              expectedLotVersion: currentLot.lotVersion,
+                              ...(autoNext && randomizeMode
+                                ? { randomizeNext: true }
+                                : {}),
+                            },
                           }).unwrap(),
                         "Could not mark player unsold.",
                         "Marked player unsold.",
@@ -660,31 +1020,49 @@ export function AuctionLiveConsole({
                         () =>
                           parkLot({
                             auctionId,
-                            body: { expectedLotVersion: currentLot.lotVersion },
+                            body: {
+                              expectedLotVersion: currentLot.lotVersion,
+                              ...(autoNext && randomizeMode
+                                ? { randomizeNext: true }
+                                : {}),
+                            },
                           }).unwrap(),
                         "Could not park player.",
                         "Player parked for later.",
                       )
                     }
-                    className="rounded-xl border border-(--color-bg-border) px-3.5 py-2 text-xs font-bold text-(--color-text-secondary) disabled:opacity-45"
+                    className="inline-flex items-center gap-1 rounded-xl border border-(--color-bg-border) px-3.5 py-2 text-xs font-bold text-(--color-text-secondary) disabled:opacity-45"
                   >
+                    <Pause size={13} />
                     Park
                   </button>
                 </div>
 
-                <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-(--color-text-secondary)">
-                  <input
-                    type="checkbox"
-                    checked={autoNext}
-                    onChange={(e) => setAutoNext(e.target.checked)}
-                  />
-                  Auto Next
-                </label>
+                <div className="flex flex-wrap items-center gap-3 text-xs">
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 font-semibold text-(--color-text-secondary)">
+                    <input
+                      type="checkbox"
+                      checked={autoNext}
+                      onChange={(e) => setAutoNext(e.target.checked)}
+                    />
+                    Auto Next
+                  </label>
+                  {autoNext && (
+                    <label className="inline-flex cursor-pointer items-center gap-1.5 font-semibold text-(--color-text-secondary)">
+                      <input
+                        type="checkbox"
+                        checked={randomizeMode}
+                        onChange={(e) => setRandomizeMode(e.target.checked)}
+                      />
+                      Random draw
+                    </label>
+                  )}
+                </div>
               </div>
             </div>
           ) : (
             <div className="rounded-2xl border border-(--color-bg-border) bg-(--color-bg-card) p-6 shadow-(--shadow-card)">
-              <h2 className="text-base font-black text-(--color-text-primary)">
+              <h2 className="text-lg font-black text-(--color-text-primary)">
                 {isCompleted
                   ? "Auction Completed & Imported"
                   : "No Active Player on the Block"}
@@ -692,7 +1070,7 @@ export function AuctionLiveConsole({
               <p className="mt-1 text-xs text-(--color-text-secondary)">
                 {isCompleted
                   ? "Squads imported into tournament. Your teams and captains are ready for fixtures."
-                  : "Bring up the next player sequentially or randomly, or re-open unsold/parked players."}
+                  : "Pick the next player sequentially, spin the animated Randomizer, or choose anyone from Up Next below."}
               </p>
 
               {!isCompleted && (
@@ -709,12 +1087,12 @@ export function AuctionLiveConsole({
                         () =>
                           nextLot({
                             auctionId,
-                            body: { autoNext },
+                            body: { autoNext, drawMode: "SEQUENTIAL" },
                           }).unwrap(),
                         "No available players remaining.",
                       )
                     }
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-(--color-brand) px-4 py-2 text-xs font-bold text-white disabled:opacity-45"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-(--color-brand) px-4 py-2.5 text-xs font-bold text-white disabled:opacity-45"
                   >
                     <SkipForward size={14} />
                     Next Player
@@ -732,14 +1110,18 @@ export function AuctionLiveConsole({
                         () =>
                           nextLot({
                             auctionId,
-                            body: { randomize: true, autoNext },
+                            body: {
+                              randomize: true,
+                              drawMode: "RANDOM",
+                              autoNext,
+                            },
                           }).unwrap(),
                         "No available players remaining.",
                       )
                     }
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-(--color-bg-border) px-3.5 py-2 text-xs font-bold text-(--color-text-primary) disabled:opacity-45"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-(--color-brand) bg-(--color-brand)/10 px-4 py-2.5 text-xs font-bold text-(--color-brand) disabled:opacity-45"
                   >
-                    <Shuffle size={14} />
+                    <Dices size={14} />
                     Randomize
                   </button>
 
@@ -755,7 +1137,7 @@ export function AuctionLiveConsole({
                           "Unsold & parked players returned to pool.",
                         )
                       }
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-(--color-navy) px-3.5 py-2 text-xs font-bold text-white disabled:opacity-45"
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-(--color-navy) px-3.5 py-2.5 text-xs font-bold text-white disabled:opacity-45"
                     >
                       <RotateCcw size={14} />
                       Re-open Unsold (
@@ -788,9 +1170,9 @@ export function AuctionLiveConsole({
             </div>
           )}
 
-          {/* Player Queue */}
+          {/* Player Queue + Unsold Put Back */}
           <div className="rounded-2xl border border-(--color-bg-border) bg-(--color-bg-card) p-4 shadow-(--shadow-card)">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex flex-wrap gap-1.5">
                 {POOL_FILTERS.map((f) => (
                   <button
@@ -807,21 +1189,29 @@ export function AuctionLiveConsole({
                   </button>
                 ))}
               </div>
-              <input
-                type="search"
-                value={poolSearch}
-                onChange={(e) => setPoolSearch(e.target.value)}
-                placeholder="Find player..."
-                className="rounded-xl border border-(--color-bg-border) bg-(--color-bg-base) px-3 py-1.5 text-xs text-(--color-text-primary)"
-              />
+              <div className="flex items-center gap-2 rounded-xl border border-(--color-bg-border) bg-(--color-bg-base) px-2.5 py-1.5">
+                <Search size={13} className="text-(--color-text-muted)" />
+                <input
+                  ref={searchInputRef}
+                  type="search"
+                  value={poolSearch}
+                  onChange={(e) => setPoolSearch(e.target.value)}
+                  placeholder="Find player... (F)"
+                  className="w-full min-w-0 bg-transparent text-xs text-(--color-text-primary) outline-none sm:w-44"
+                />
+              </div>
             </div>
 
-            <div className="mt-3 space-y-2">
+            <div className="mt-3 max-h-80 space-y-2 overflow-y-auto">
               {filteredPool.map((p) => {
                 const canBringToBlock =
                   !currentLot &&
                   isLive &&
                   (p.status === AUCTION_PLAYER_STATUSES.AVAILABLE ||
+                    p.status === AUCTION_PLAYER_STATUSES.PARKED);
+                const canPutBack =
+                  (isLive || isPaused) &&
+                  (p.status === AUCTION_PLAYER_STATUSES.UNSOLD ||
                     p.status === AUCTION_PLAYER_STATUSES.PARKED);
                 const buyer = p.soldToTeamId
                   ? teamMap.get(p.soldToTeamId)
@@ -829,10 +1219,10 @@ export function AuctionLiveConsole({
                 return (
                   <div
                     key={p.id}
-                    className="flex items-center justify-between gap-3 rounded-xl border border-(--color-bg-border) bg-(--color-bg-base) px-3 py-2"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-(--color-bg-border) bg-(--color-bg-base) px-3 py-2.5"
                   >
-                    <div>
-                      <p className="text-xs font-bold text-(--color-text-primary)">
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-bold text-(--color-text-primary)">
                         {p.playerNameSnapshot}
                       </p>
                       <p className="text-[11px] text-(--color-text-secondary)">
@@ -842,43 +1232,169 @@ export function AuctionLiveConsole({
                           : ""}
                       </p>
                     </div>
-                    {canBringToBlock && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          void runAction(
-                            () =>
-                              nextLot({
-                                auctionId,
-                                body: { auctionPlayerId: p.id, autoNext },
-                              }).unwrap(),
-                            "Unable to bring player to block.",
-                          )
-                        }
-                        className="inline-flex items-center gap-1 rounded-lg bg-(--color-brand) px-2.5 py-1 text-[11px] font-bold text-white"
-                      >
-                        <FastForward size={12} />
-                        Auction
-                      </button>
-                    )}
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      {canPutBack && (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() =>
+                            void runAction(
+                              () =>
+                                putBack({
+                                  auctionId,
+                                  auctionPlayerId: p.id,
+                                }).unwrap(),
+                              "Unable to put player back.",
+                              `${p.playerNameSnapshot} returned to Up Next.`,
+                            )
+                          }
+                          className="inline-flex items-center gap-1 rounded-lg border border-(--color-bg-border) bg-(--color-bg-card) px-2.5 py-1 text-[11px] font-bold text-(--color-text-primary) hover:border-(--color-brand)"
+                        >
+                          <RotateCcw size={11} />
+                          Put back
+                        </button>
+                      )}
+                      {canBringToBlock && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void runAction(
+                              () =>
+                                nextLot({
+                                  auctionId,
+                                  body: { auctionPlayerId: p.id, autoNext },
+                                }).unwrap(),
+                              "Unable to bring player to block.",
+                            )
+                          }
+                          className="inline-flex items-center gap-1 rounded-lg bg-(--color-brand) px-2.5 py-1 text-[11px] font-bold text-white"
+                        >
+                          <FastForward size={12} />
+                          Auction
+                        </button>
+                      )}
+                    </div>
                   </div>
                 );
               })}
               {filteredPool.length === 0 && (
-                <p className="py-3 text-center text-xs text-(--color-text-muted)">
+                <p className="py-4 text-center text-xs text-(--color-text-muted)">
                   No players match this filter.
                 </p>
               )}
             </div>
+
+            {/* Unsold quick strip when viewing Up Next */}
+            {poolFilter === "AVAILABLE" && unsoldPlayers.length > 0 && (
+              <div className="mt-4 border-t border-(--color-bg-border) pt-3">
+                <p className="mb-2 text-[11px] font-bold uppercase text-(--color-text-muted)">
+                  Sitting out this round ({unsoldPlayers.length})
+                </p>
+                <div className="space-y-1.5">
+                  {unsoldPlayers.map((p) => (
+                    <div
+                      key={p.id}
+                      className="flex items-center justify-between gap-2 rounded-xl bg-amber-50/80 px-3 py-2 text-xs"
+                    >
+                      <span className="truncate font-semibold text-amber-900">
+                        {p.playerNameSnapshot}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={isBusy || isCompleted}
+                        onClick={() =>
+                          void runAction(
+                            () =>
+                              putBack({
+                                auctionId,
+                                auctionPlayerId: p.id,
+                              }).unwrap(),
+                            "Unable to put player back.",
+                            `${p.playerNameSnapshot} returned to Up Next.`,
+                          )
+                        }
+                        className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-bold text-amber-900"
+                      >
+                        <RotateCcw size={11} />
+                        Put back
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
+
+          {/* Recently Sold */}
+          {recentlySold.length > 0 && (
+            <div className="rounded-2xl border border-(--color-bg-border) bg-(--color-bg-card) p-4 shadow-(--shadow-card)">
+              <h3 className="flex items-center gap-1.5 text-sm font-black text-(--color-text-primary)">
+                <CheckCircle2 size={15} className="text-emerald-600" />
+                Recently Sold
+              </h3>
+              <div className="mt-3 space-y-2">
+                {recentlySold.slice(0, 5).map((item) => (
+                  <div
+                    key={item.player.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-(--color-bg-border) bg-(--color-bg-base) px-3 py-2"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-bold text-(--color-text-primary)">
+                        {item.player.playerNameSnapshot}
+                      </p>
+                      <p className="text-[11px] font-semibold text-(--color-text-secondary)">
+                        {item.teamName ?? "Team"}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span className="font-mono text-xs font-black text-emerald-700">
+                        {formatAuctionCurrency(item.soldPrice)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void handleShareSale(
+                            item.player.playerNameSnapshot,
+                            item.teamName,
+                            item.soldPrice,
+                          )
+                        }
+                        className="inline-flex items-center gap-1 rounded-lg border border-(--color-bg-border) bg-(--color-bg-card) px-2 py-1 text-[11px] font-bold text-(--color-text-secondary)"
+                      >
+                        <Share2 size={11} />
+                        Share
+                      </button>
+                      {item.canUndo && !isCompleted && (
+                        <button
+                          type="button"
+                          disabled={isUndoing}
+                          onClick={() =>
+                            void runAction(
+                              () => undoLastSale(auctionId).unwrap(),
+                              "Unable to undo last sale.",
+                              "Reverted the last sale.",
+                            )
+                          }
+                          className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2 py-1 text-[11px] font-bold text-amber-900"
+                        >
+                          <Undo2 size={11} />
+                          Undo
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
-        {/* Right Column: Team Balances, Bid Limits & Finalization */}
-        <div className="space-y-4">
+        {/* Right 4 Columns (Sticky on Desktop): Team Balances, Parked, Activity, Finalize */}
+        <div className="space-y-4 lg:sticky lg:top-4 lg:col-span-4">
           <div className="rounded-2xl border border-(--color-bg-border) bg-(--color-bg-card) p-4 shadow-(--shadow-card)">
             <h3 className="flex items-center gap-1.5 text-sm font-black text-(--color-text-primary)">
               <Users size={15} />
-              Team Balances & Bid Limits
+              Team Balances &amp; Bid Limits
             </h3>
             <p className="mt-1 text-[11px] text-(--color-text-muted)">
               Max Bid reserves base price for each remaining required pick.
@@ -889,54 +1405,123 @@ export function AuctionLiveConsole({
                 <div
                   key={team.id}
                   className="rounded-xl border border-(--color-bg-border) bg-(--color-bg-base) p-3"
+                  style={{ borderLeft: `4px solid ${team.primaryColor}` }}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span
-                        className="h-3 w-3 rounded-full"
-                        style={{ backgroundColor: team.primaryColor }}
-                      />
-                      <span className="text-xs font-bold text-(--color-text-primary)">
-                        {team.name}
-                      </span>
-                    </div>
-                    <span className="text-[11px] font-semibold text-(--color-text-secondary)">
-                      {team.boughtCount} of {auction.config.maxAuctionPlayers} +
-                      C
+                    <span className="truncate text-xs font-black text-(--color-text-primary)">
+                      {team.name}
+                    </span>
+                    <span className="shrink-0 text-[11px] font-semibold text-(--color-text-secondary)">
+                      {team.boughtCount} in squad
+                      {team.remainingMinSlots > 0 && (
+                        <span className="ml-1 font-bold text-amber-700">
+                          · needs {team.remainingMinSlots}
+                        </span>
+                      )}
                     </span>
                   </div>
-                  <div className="mt-2 flex items-center justify-between text-xs">
-                    <span className="text-(--color-text-secondary)">
-                      Remaining:{" "}
-                      <strong className="text-(--color-text-primary)">
+                  <div className="mt-2 grid grid-cols-2 gap-2 text-xs">
+                    <div>
+                      <p className="text-[10px] font-semibold uppercase text-(--color-text-muted)">
+                        Remaining
+                      </p>
+                      <p className="font-black tabular-nums text-(--color-text-primary)">
                         {formatAuctionCurrency(team.remainingPurse)}
-                      </strong>
-                    </span>
-                    <span className="text-(--color-text-secondary)">
-                      Max Bid:{" "}
-                      <strong className="text-(--color-brand)">
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-[10px] font-semibold uppercase text-(--color-text-muted)">
+                        Max Bid
+                      </p>
+                      <p className="font-black tabular-nums text-(--color-brand)">
                         {formatAuctionCurrency(team.maxBid)}
-                      </strong>
-                    </span>
+                      </p>
+                    </div>
                   </div>
-                  {team.remainingMinSlots > 0 && (
-                    <p className="mt-1 text-[11px] font-medium text-amber-700">
-                      Needs {team.remainingMinSlots} more pick(s) for min squad
-                    </p>
-                  )}
                 </div>
               ))}
             </div>
           </div>
 
+          {/* Parked Panel */}
+          <div className="rounded-2xl border border-(--color-bg-border) bg-(--color-bg-card) p-4 shadow-(--shadow-card)">
+            <h3 className="flex items-center gap-1.5 text-sm font-black text-(--color-text-primary)">
+              <Pause size={14} />
+              Parked ({parkedPlayers.length})
+            </h3>
+            {parkedPlayers.length === 0 ? (
+              <p className="mt-2 text-xs text-(--color-text-muted)">
+                No players parked. Park a player on the block to bring them back
+                later.
+              </p>
+            ) : (
+              <div className="mt-2.5 space-y-2">
+                {parkedPlayers.map((p) => (
+                  <div
+                    key={p.id}
+                    className="flex items-center justify-between gap-2 rounded-xl bg-(--color-bg-base) px-3 py-2 text-xs"
+                  >
+                    <span className="truncate font-bold text-(--color-text-primary)">
+                      {p.playerNameSnapshot}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={isBusy || isCompleted}
+                      onClick={() =>
+                        void runAction(
+                          () =>
+                            putBack({
+                              auctionId,
+                              auctionPlayerId: p.id,
+                            }).unwrap(),
+                          "Unable to put player back.",
+                        )
+                      }
+                      className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-(--color-bg-border) bg-(--color-bg-card) px-2 py-1 text-[11px] font-bold"
+                    >
+                      <RotateCcw size={11} />
+                      Put back
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Recent Activity Feed */}
+          {snapshot.recentActivity && snapshot.recentActivity.length > 0 && (
+            <div className="rounded-2xl border border-(--color-bg-border) bg-(--color-bg-card) p-4 shadow-(--shadow-card)">
+              <h3 className="flex items-center gap-1.5 text-sm font-black text-(--color-text-primary)">
+                <History size={14} />
+                Recent Activity
+              </h3>
+              <ul className="mt-2.5 max-h-60 space-y-2 overflow-y-auto text-xs">
+                {snapshot.recentActivity.slice(0, 12).map((item) => (
+                  <li
+                    key={item.id}
+                    className="flex items-start justify-between gap-2 border-b border-(--color-bg-border) pb-1.5 last:border-b-0 last:pb-0"
+                  >
+                    <span className="text-(--color-text-secondary)">
+                      {formatActivityText(item)}
+                    </span>
+                    <span className="shrink-0 font-mono text-[10px] text-(--color-text-muted)">
+                      {formatActivityTime(item.createdAt)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           {/* Finalize & Import Card */}
           {!isCompleted && (
             <div className="rounded-2xl border border-(--color-bg-border) bg-(--color-bg-card) p-4 shadow-(--shadow-card)">
               <h3 className="text-sm font-black text-(--color-text-primary)">
-                Complete & Import Squads
+                Complete &amp; Import Squads
               </h3>
               <p className="mt-1 text-xs text-(--color-text-secondary)">
-                Creates tournament teams, captain roles, and player memberships atomically.
+                Creates tournament teams, captain roles, and player memberships
+                atomically.
               </p>
 
               {shortTeams.length > 0 && (
@@ -972,9 +1557,7 @@ export function AuctionLiveConsole({
                 }
                 className="mt-3 w-full rounded-xl bg-(--color-navy) px-4 py-2.5 text-xs font-bold text-white disabled:opacity-45"
               >
-                {isFinalizing
-                  ? "Importing Squads..."
-                  : "Finalize & Import"}
+                {isFinalizing ? "Importing Squads..." : "Finalize & Import"}
               </button>
             </div>
           )}

@@ -1,7 +1,9 @@
 import type {
   AddAuctionPlayerInput,
   Auction,
+  AuctionDrawMode,
   AuctionPlayer,
+  AuctionPlayerBidsResponse,
   AuctionScreenPayload,
   AuctionScreenScene,
   AuctionStateResponse,
@@ -177,6 +179,7 @@ export const auctionApi = baseApi.injectEndpoints({
         body: {
           auctionPlayerId?: string;
           randomize?: boolean;
+          drawMode?: AuctionDrawMode;
           autoNext?: boolean;
         };
       }
@@ -220,6 +223,7 @@ export const auctionApi = baseApi.injectEndpoints({
           auctionTeamId?: string;
           soldPrice?: number;
           expectedLotVersion: number;
+          randomizeNext?: boolean;
         };
       }
     >({
@@ -235,7 +239,10 @@ export const auctionApi = baseApi.injectEndpoints({
 
     markAuctionPlayerUnsold: builder.mutation<
       AuctionScreenPayload,
-      { auctionId: string; body: { expectedLotVersion: number } }
+      {
+        auctionId: string;
+        body: { expectedLotVersion: number; randomizeNext?: boolean };
+      }
     >({
       query: ({ auctionId, body }) => ({
         url: `/auctions/${auctionId}/lots/unsold`,
@@ -249,12 +256,28 @@ export const auctionApi = baseApi.injectEndpoints({
 
     parkAuctionPlayer: builder.mutation<
       AuctionScreenPayload,
-      { auctionId: string; body: { expectedLotVersion: number } }
+      {
+        auctionId: string;
+        body: { expectedLotVersion: number; randomizeNext?: boolean };
+      }
     >({
       query: ({ auctionId, body }) => ({
         url: `/auctions/${auctionId}/lots/park`,
         method: "POST",
         body,
+      }),
+      invalidatesTags: (_res, _err, { auctionId }) => [
+        { type: "Auction", id: auctionId },
+      ],
+    }),
+
+    putBackAuctionPlayer: builder.mutation<
+      AuctionScreenPayload,
+      { auctionId: string; auctionPlayerId: string }
+    >({
+      query: ({ auctionId, auctionPlayerId }) => ({
+        url: `/auctions/${auctionId}/players/${auctionPlayerId}/put-back`,
+        method: "POST",
       }),
       invalidatesTags: (_res, _err, { auctionId }) => [
         { type: "Auction", id: auctionId },
@@ -355,6 +378,18 @@ export const auctionApi = baseApi.injectEndpoints({
         { type: "Auction", id: auctionId },
       ],
     }),
+
+    getAuctionPlayerBids: builder.query<
+      AuctionPlayerBidsResponse,
+      { auctionId: string; auctionPlayerId: string }
+    >({
+      query: ({ auctionId, auctionPlayerId }) => ({
+        url: `/auctions/${auctionId}/players/${auctionPlayerId}/bids`,
+      }),
+      providesTags: (_res, _err, { auctionId }) => [
+        { type: "Auction", id: auctionId },
+      ],
+    }),
   }),
 });
 
@@ -375,6 +410,7 @@ export const {
   useSellAuctionLotMutation,
   useMarkAuctionPlayerUnsoldMutation,
   useParkAuctionPlayerMutation,
+  usePutBackAuctionPlayerMutation,
   useUndoLastAuctionSaleMutation,
   useReopenUnsoldAuctionPlayersMutation,
   usePauseAuctionMutation,
@@ -382,4 +418,6 @@ export const {
   useUpdateAuctionScreenControlMutation,
   useFinalizeAuctionMutation,
   useGetAuctionScreenSnapshotQuery,
+  useGetAuctionPlayerBidsQuery,
+  useLazyGetAuctionPlayerBidsQuery,
 } = auctionApi;
