@@ -1,6 +1,15 @@
 import React from "react";
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+
+const fetchPlayerBidsMock = vi.fn();
+
+vi.mock("@/store/api/auctionApi", () => ({
+  useLazyGetAuctionPlayerBidsQuery: () => [
+    fetchPlayerBidsMock,
+    { data: undefined, isFetching: false },
+  ],
+}));
 
 import { SPORT_TYPES } from "@/types/sport";
 import type { AuctionScreenPayload, AuctionScreenScene } from "@/types/auction";
@@ -139,7 +148,8 @@ describe("AuctionBigScreen", () => {
     expect(screen.getByText(/volleyball premier auction 2026/i)).toBeTruthy();
     expect(screen.getByText(/aarav sharma/i)).toBeTruthy();
     expect(screen.getAllByText(/25,000/).length).toBeGreaterThan(0);
-    expect(screen.getByText(/recent bids/i)).toBeTruthy();
+    expect(screen.getByText(/live bid trail/i)).toBeTruthy();
+    expect(screen.getByText(/teams bid/i)).toBeTruthy();
     expect(screen.queryByRole("button", { name: /sell player/i })).toBeNull();
     expect(screen.queryByRole("button", { name: /mark unsold/i })).toBeNull();
   });
@@ -155,12 +165,28 @@ describe("AuctionBigScreen", () => {
       />,
     );
 
-    expect(
-      screen.getByRole("heading", { name: /team purses/i }),
-    ).toBeTruthy();
+    expect(screen.getByText(/remaining wallet/i)).toBeTruthy();
     expect(screen.getByText(/4,75,000/)).toBeTruthy();
     expect(screen.getByText(/4,35,000/)).toBeTruthy();
-    expect(screen.queryByText(/recent bids/i)).toBeNull();
+    expect(screen.queryByText(/live bid trail/i)).toBeNull();
+  });
+
+  it("supports interactive viewer tabs for Players directory without affecting live stream", () => {
+    render(
+      <AuctionBigScreen
+        payload={buildScreenPayload("AUTO")}
+        connectionState="connected"
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /players \(4\)/i }));
+    expect(screen.getByRole("button", { name: /^sold \(/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^unsold \(/i })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^all \(/i }));
+    expect(screen.getAllByText(/aarav sharma/i).length).toBeGreaterThanOrEqual(
+      2,
+    );
+    expect(screen.getByRole("button", { name: /return/i })).toBeTruthy();
   });
 
   it("switches scenes cleanly for TOP_BUYS, TEAM_SQUAD, RESULTS, and PAUSED state", () => {

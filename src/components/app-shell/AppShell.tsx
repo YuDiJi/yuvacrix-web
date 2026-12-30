@@ -36,6 +36,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const activeSport = useAppSelector(selectActiveSport);
   const routeSport = getRouteSport(pathname);
   const effectiveSport = routeSport ?? activeSport;
+  const isWideRoute = pathname.startsWith("/auctions/");
 
   const bottomNav =
     effectiveSport === SPORT_TYPES.VOLLEYBALL
@@ -81,7 +82,9 @@ export default function AppShell({ children }: { children: ReactNode }) {
         data-sport={effectiveSport}
         className={cn(
           "relative flex h-dvh w-full flex-col overflow-hidden bg-(--color-bg-base)",
-          "md:max-w-107.5 md:shadow-[0_0_80px_rgba(13,27,62,0.28)]",
+          isWideRoute
+            ? "md:w-full md:max-w-[1440px] md:shadow-[0_0_80px_rgba(13,27,62,0.18)]"
+            : "md:max-w-107.5 md:shadow-[0_0_80px_rgba(13,27,62,0.28)]",
         )}
       >
         <Header

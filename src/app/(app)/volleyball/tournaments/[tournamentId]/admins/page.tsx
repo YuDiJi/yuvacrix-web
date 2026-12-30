@@ -94,7 +94,16 @@ export default function VolleyballTournamentAdminsPage() {
       }
       setSelectedPlayer(response.player as Player);
     } catch (err) {
-      setError(getApiError(err, "Unable to search for this player."));
+      const status =
+        err && typeof err === "object" && "status" in err
+          ? (err as { status?: number }).status
+          : undefined;
+      const msg = getApiError(err, "");
+      if (status === 400 && /user not found/i.test(msg)) {
+        setError("No linked YuvaCrix player was found for this mobile number.");
+      } else {
+        setError(msg || "Unable to search for this player.");
+      }
     }
   }
 

@@ -40,7 +40,17 @@ export type AuctionBidActionType =
   | "SALE"
   | "UNDO"
   | "UNSOLD"
-  | "PARK";
+  | "PARK"
+  | "PUT_BACK"
+  | "PUT_UP";
+
+export type AuctionDrawMode = "SEQUENTIAL" | "RANDOM" | "MANUAL";
+
+export interface AuctionLastDraw {
+  auctionPlayerId: string;
+  mode: AuctionDrawMode;
+  drawnAt: string;
+}
 
 export interface AuctionConfig {
   startingPurse: number;
@@ -153,6 +163,48 @@ export interface AuctionStateResponse {
   readiness: AuctionReadinessResult;
 }
 
+export interface AuctionPlayerBidSummary {
+  auctionPlayerId: string;
+  totalBids: number;
+  uniqueBiddingTeamCount: number;
+  biddingTeamIds: string[];
+  highestBidAmount: number;
+  basePrice: number;
+  priceMultiplier: number;
+}
+
+export interface AuctionCurrentLotStats extends AuctionPlayerBidSummary {
+  lotBids: AuctionBid[];
+}
+
+export interface AuctionActivityItem {
+  id: string;
+  actionType: AuctionBidActionType;
+  auctionPlayerId: string;
+  playerName: string;
+  auctionTeamId: string | null;
+  teamName: string | null;
+  amount: number;
+  roundNumber: number;
+  reverted: boolean;
+  createdAt: string;
+}
+
+export interface AuctionRecentlySoldItem {
+  player: AuctionPlayer;
+  teamName: string | null;
+  teamColor: string | null;
+  soldPrice: number;
+  soldAt: string;
+  canUndo: boolean;
+}
+
+export interface AuctionPlayerBidsResponse {
+  player: AuctionPlayer;
+  summary: AuctionPlayerBidSummary;
+  bids: AuctionBid[];
+}
+
 export interface AuctionScreenPayload {
   auction: Pick<
     Auction,
@@ -165,11 +217,18 @@ export interface AuctionScreenPayload {
     | "currentLot"
     | "screenState"
     | "version"
-  >;
+  > & {
+    lastDraw?: AuctionLastDraw | null;
+  };
   currentLotPlayer: AuctionPlayer | null;
+  currentLotStats?: AuctionCurrentLotStats | null;
   teams: AuctionTeamView[];
+  players?: AuctionPlayer[];
   topBuys: AuctionPlayer[];
+  recentlySold?: AuctionRecentlySoldItem[];
   recentBids: AuctionBid[];
+  recentActivity?: AuctionActivityItem[];
+  playerBidSummaries?: Record<string, AuctionPlayerBidSummary>;
   poolSummary: {
     total: number;
     available: number;

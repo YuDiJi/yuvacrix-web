@@ -150,46 +150,46 @@ export function TournamentAuctionBanner({
       {showSetupForm && (
         <form
           onSubmit={(e) => void handleCreateAuction(e)}
-          className="mt-4 grid grid-cols-2 gap-3 border-t border-(--color-bg-border) pt-4 sm:grid-cols-4"
+          className="mt-4 grid grid-cols-1 gap-3 border-t border-(--color-bg-border) pt-4 sm:grid-cols-2 lg:grid-cols-4 lg:items-end"
         >
-          <label className="text-xs font-semibold text-(--color-text-secondary)">
-            Starting Purse
+          <label className="flex flex-col gap-1 text-xs font-semibold text-(--color-text-secondary)">
+            <span className="leading-snug">Starting Purse</span>
             <input
               type="number"
               min={0}
               value={startingPurse}
               onChange={(e) => setStartingPurse(Number(e.target.value))}
-              className="mt-1 w-full rounded-xl border border-(--color-bg-border) bg-(--color-bg-base) px-3 py-2 text-sm text-(--color-text-primary)"
+              className="w-full rounded-xl border border-(--color-bg-border) bg-(--color-bg-base) px-3 py-2 text-sm text-(--color-text-primary)"
             />
           </label>
-          <label className="text-xs font-semibold text-(--color-text-secondary)">
-            Min Picks / Team
+          <label className="flex flex-col gap-1 text-xs font-semibold text-(--color-text-secondary)">
+            <span className="leading-snug">Min Picks / Team</span>
             <input
               type="number"
               min={1}
               value={minAuctionPlayers}
               onChange={(e) => setMinAuctionPlayers(Number(e.target.value))}
-              className="mt-1 w-full rounded-xl border border-(--color-bg-border) bg-(--color-bg-base) px-3 py-2 text-sm text-(--color-text-primary)"
+              className="w-full rounded-xl border border-(--color-bg-border) bg-(--color-bg-base) px-3 py-2 text-sm text-(--color-text-primary)"
             />
           </label>
-          <label className="text-xs font-semibold text-(--color-text-secondary)">
-            Max Picks / Team
+          <label className="flex flex-col gap-1 text-xs font-semibold text-(--color-text-secondary)">
+            <span className="leading-snug">Max Picks / Team</span>
             <input
               type="number"
               min={1}
               value={maxAuctionPlayers}
               onChange={(e) => setMaxAuctionPlayers(Number(e.target.value))}
-              className="mt-1 w-full rounded-xl border border-(--color-bg-border) bg-(--color-bg-base) px-3 py-2 text-sm text-(--color-text-primary)"
+              className="w-full rounded-xl border border-(--color-bg-border) bg-(--color-bg-base) px-3 py-2 text-sm text-(--color-text-primary)"
             />
           </label>
-          <label className="text-xs font-semibold text-(--color-text-secondary)">
-            Base Price
+          <label className="flex flex-col gap-1 text-xs font-semibold text-(--color-text-secondary)">
+            <span className="leading-snug">Base Price</span>
             <input
               type="number"
               min={0}
               value={defaultBasePrice}
               onChange={(e) => setDefaultBasePrice(Number(e.target.value))}
-              className="mt-1 w-full rounded-xl border border-(--color-bg-border) bg-(--color-bg-base) px-3 py-2 text-sm text-(--color-text-primary)"
+              className="w-full rounded-xl border border-(--color-bg-border) bg-(--color-bg-base) px-3 py-2 text-sm text-(--color-text-primary)"
             />
           </label>
 

@@ -138,6 +138,10 @@ export function CreatePlayerFlow({
         setStep("CREATE_PLAYER");
       }
     } catch (err) {
+      const status =
+        err && typeof err === "object" && "status" in err
+          ? (err as { status?: number }).status
+          : undefined;
       const message =
         err &&
         typeof err === "object" &&
@@ -146,9 +150,14 @@ export function CreatePlayerFlow({
         err.data !== null &&
         "message" in err.data
           ? String(err.data.message)
-          : "Something went wrong. Please try again.";
+          : "";
 
-      setError(message);
+      if (status === 400 && /user not found/i.test(message)) {
+        setStep("CREATE_PLAYER");
+        return;
+      }
+
+      setError(message || "Something went wrong. Please try again.");
     }
   }
 
